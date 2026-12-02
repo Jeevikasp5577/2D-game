@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#100d22">
+  <title>Magical Bridge</title>
+  <link rel="stylesheet" href="2D game.css">
+</head>
+<body>
+  <main class="game-shell">
+    <header class="game-header">
+      <div class="title-group">
+        <p class="eyebrow">A little world of wonder</p>
+        <h1>MAGICAL <span>BRIDGE</span></h1>
+      </div>
+      <div class="status-label"><span class="status-dot"></span> THE CROSSING AWAITS</div>
+    </header>
+
+    <section class="game-frame" aria-label="Magical Bridge game">
+      <div class="hud" aria-label="Game status">
+        <div class="hud-card energy-card">
+          <div class="hud-heading"><span class="hud-icon energy-icon">✦</span><span>ENERGY</span></div>
+          <div class="meter"><span class="energy-fill"></span></div>
+          <span class="hud-value">80 <small>/ 100</small></span>
+        </div>
+        <div class="hud-card score-card">
+          <div class="hud-heading"><span class="hud-icon score-icon">✧</span><span>SCORE</span></div>
+          <span class="score-value">0000</span>
+          <span class="hud-caption">LIGHTS GATHERED</span>
+        </div>
+        <div class="hud-card health-card">
+          <div class="hud-heading"><span class="hud-icon health-icon">♥</span><span>HEALTH</span></div>
+          <div class="hearts" aria-label="Three health hearts">♥ <span>♥</span> ♥</div>
+          <span class="hud-caption">ALL IS WELL</span>
+        </div>
+      </div>
+
+      <canvas id="game-canvas" aria-label="A small traveler stands before a glowing magical bridge between floating islands">
+        Your browser does not support HTML5 Canvas.
+      </canvas>
+
+      <div class="scene-note"><span class="note-sparkle">✦</span> THE STARFALL ISLES <span class="note-divider">·</span> NIGHT 01</div>
+      <div class="corner-mark" aria-hidden="true">✧</div>
+    </section>
+
+    <footer class="game-footer">
+      <span class="footer-orb"></span>
+      <p>A quiet moment before the journey begins.</p>
+      <span class="footer-decoration">✦ &nbsp; ✧ &nbsp; ✦</span>
+    </footer>
+  </main>
+  <script src="2D game.js"></script>
+</body>
+</html>
