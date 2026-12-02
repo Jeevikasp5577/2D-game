@@ -10,8 +10,13 @@ const player = {
   x: 183,
   y: 432,
   width: 72,
-  height: 96
+  height: 96,
+  speed: 300
 };
+const pressedKeys = new Set();
+const movementKeys = new Set(["arrowleft", "arrowright", "a", "d"]);
+let animationFrameId = null;
+let previousTimestamp = 0;
 
 const wizardSvg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
@@ -445,6 +450,18 @@ function drawPlayer(time) {
   context.restore();
 }
 
+function updatePlayer(deltaTime) {
+  const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
+  const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
+  const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
+
+  player.x += direction * player.speed * deltaTime;
+  player.x = Math.max(
+    player.width / 2,
+    Math.min(sceneWidth - player.width / 2, player.x)
+  );
+}
+
 function drawParticles(time) {
   for (const particle of particles) {
     const drift = Math.sin(time * 0.45 + particle.phase) * 9;
@@ -513,14 +530,52 @@ function resizeCanvas() {
   drawScene(performance.now() / 1000);
 }
 
-function animate(timestamp) {
-  drawScene(timestamp / 1000);
-  window.requestAnimationFrame(animate);
+function requestGameFrame() {
+  if (animationFrameId === null) {
+    animationFrameId = window.requestAnimationFrame(animate);
+  }
 }
+
+function animate(timestamp) {
+  animationFrameId = null;
+  const deltaTime = previousTimestamp
+    ? Math.min((timestamp - previousTimestamp) / 1000, 0.05)
+    : 0;
+  previousTimestamp = timestamp;
+
+  updatePlayer(deltaTime);
+  drawScene(prefersReducedMotion ? 0 : timestamp / 1000);
+
+  if (!prefersReducedMotion || pressedKeys.size > 0) {
+    requestGameFrame();
+  } else {
+    previousTimestamp = 0;
+  }
+}
+
+window.addEventListener("keydown", function (event) {
+  const key = event.key.toLowerCase();
+
+  if (!movementKeys.has(key) || event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  event.preventDefault();
+  pressedKeys.add(key);
+  requestGameFrame();
+});
+
+window.addEventListener("keyup", function (event) {
+  pressedKeys.delete(event.key.toLowerCase());
+});
+
+window.addEventListener("blur", function () {
+  pressedKeys.clear();
+});
 
 window.addEventListener("resize", resizeCanvas);
 resizeCanvas();
 
 if (!prefersReducedMotion) {
-  window.requestAnimationFrame(animate);
+  requestGameFrame();
 }
