@@ -22,19 +22,20 @@ const pressedKeys = new Set();
 const movementKeys = new Set(["arrowleft", "arrowright", "a", "d"]);
 const jumpKeys = new Set([" ", "arrowup"]);
 const gravity = 1300;
-const platforms = [
+const islandPlatforms = [
   { x: 869, y: 278, width: 105, height: 57 },
   { x: 342, y: 292, width: 112, height: 55 },
   { x: 45, y: 319, width: 115, height: 55 },
   { x: 572, y: 328, width: 130, height: 64 },
-  { x: 658, y: 377, width: 72, height: 20 },
-  { x: 400, y: 386, width: 66, height: 20 },
-  { x: 751, y: 387, width: 55, height: 20 },
-  { x: 520, y: 396, width: 84, height: 20 },
   { x: 759, y: 397, width: 295, height: 95 },
-  { x: 275, y: 406, width: 78, height: 20 },
   { x: -35, y: 426, width: 315, height: 97 }
 ];
+const platforms = islandPlatforms.slice();
+const bridges = [];
+const maximumBridgeGap = 520;
+const maximumBridgeHeightDifference = 100;
+const maximumBridgeSlope = 0.75;
+const maximumStepHeight = 8;
 let animationFrameId = null;
 let previousTimestamp = 0;
 
@@ -316,30 +317,69 @@ function drawPlatform(x, y, width) {
   context.restore();
 }
 
-function drawBridge() {
-  const bridgeGlow = context.createLinearGradient(240, 0, 805, 0);
-  bridgeGlow.addColorStop(0, "rgba(188, 130, 255, 0.05)");
-  bridgeGlow.addColorStop(0.5, "rgba(120, 211, 255, 0.48)");
-  bridgeGlow.addColorStop(1, "rgba(188, 130, 255, 0.08)");
+function drawBridgeSparkle(x, y, size, opacity) {
+  context.save();
+  context.globalAlpha = opacity;
+  context.fillStyle = "#f4d8ff";
+  context.shadowColor = "#d4a0ff";
+  context.shadowBlur = 12;
+  context.beginPath();
+  context.moveTo(x, y - size);
+  context.lineTo(x + size * 0.35, y - size * 0.35);
+  context.lineTo(x + size, y);
+  context.lineTo(x + size * 0.35, y + size * 0.35);
+  context.lineTo(x, y + size);
+  context.lineTo(x - size * 0.35, y + size * 0.35);
+  context.lineTo(x - size, y);
+  context.lineTo(x - size * 0.35, y - size * 0.35);
+  context.closePath();
+  context.fill();
+  context.restore();
+}
+
+function drawBridge(bridge, time, effectTime) {
+  const glow = context.createLinearGradient(
+    bridge.startX,
+    bridge.startY,
+    bridge.endX,
+    bridge.endY
+  );
+  glow.addColorStop(0, "rgba(198, 129, 255, 0.8)");
+  glow.addColorStop(0.5, "rgba(133, 211, 255, 0.9)");
+  glow.addColorStop(1, "rgba(232, 150, 255, 0.8)");
 
   context.save();
-  context.shadowColor = "#b98bff";
-  context.shadowBlur = 16;
-  context.strokeStyle = bridgeGlow;
-  context.lineWidth = 3;
-  context.setLineDash([12, 9]);
+  context.strokeStyle = glow;
+  context.globalAlpha = 0.85 + Math.sin(time * 4) * 0.15;
+  context.lineWidth = 5;
+  context.shadowColor = "#ba78ff";
+  context.shadowBlur = 18;
   context.beginPath();
-  context.moveTo(238, 423);
-  context.bezierCurveTo(395, 400, 595, 423, 805, 397);
+  context.moveTo(bridge.startX, bridge.startY - 3);
+  context.quadraticCurveTo(
+    (bridge.startX + bridge.endX) / 2,
+    (bridge.startY + bridge.endY) / 2 - 10,
+    bridge.endX,
+    bridge.endY - 3
+  );
   context.stroke();
-  context.setLineDash([]);
   context.restore();
 
-  drawPlatform(275, 411, 78);
-  drawPlatform(400, 391, 66);
-  drawPlatform(520, 401, 84);
-  drawPlatform(658, 382, 72);
-  drawPlatform(751, 392, 55);
+  for (const segment of bridge.platforms) {
+    drawPlatform(segment.x, segment.y + 5, segment.width);
+  }
+
+  const age = effectTime - bridge.createdAt;
+  if (age >= 0 && age < 0.8) {
+    const opacity = 1 - age / 0.8;
+    for (let index = 0; index < 5; index += 1) {
+      const progress = index / 4;
+      const x = bridge.startX + (bridge.endX - bridge.startX) * progress;
+      const y = bridge.startY + (bridge.endY - bridge.startY) * progress;
+      const twinkle = 0.6 + Math.sin(age * 18 + index) * 0.4;
+      drawBridgeSparkle(x, y - 4, 4 + twinkle * 3, opacity * twinkle);
+    }
+  }
 }
 
 function drawTree(x, y, scale) {
@@ -509,6 +549,103 @@ function isPlayerSupported() {
   return isOnPlatform || player.y >= sceneHeight - 2;
 }
 
+function findBridgeConnection(origin) {
+  let bestConnection = null;
+
+  for (const candidate of islandPlatforms) {
+    if (candidate === origin) {
+      continue;
+    }
+
+    const leftIsland = origin.x < candidate.x ? origin : candidate;
+    const rightIsland = origin.x < candidate.x ? candidate : origin;
+    const gap = rightIsland.x - (leftIsland.x + leftIsland.width);
+    const heightDifference = Math.abs(leftIsland.y - rightIsland.y);
+
+    if (
+      gap < 24 ||
+      gap > maximumBridgeGap ||
+      heightDifference > maximumBridgeHeightDifference ||
+      heightDifference / gap > maximumBridgeSlope
+    ) {
+      continue;
+    }
+
+    const alreadyConnected = bridges.some(function (bridge) {
+      return bridge.leftIsland === leftIsland && bridge.rightIsland === rightIsland;
+    });
+    if (alreadyConnected) {
+      continue;
+    }
+
+    const distance = Math.hypot(gap, heightDifference);
+    if (!bestConnection || distance < bestConnection.distance) {
+      bestConnection = { leftIsland, rightIsland, gap, distance };
+    }
+  }
+
+  return bestConnection;
+}
+
+function createMagicalBridge() {
+  if (!player.grounded) {
+    return false;
+  }
+
+  const playerBounds = getPlayerBounds();
+  const currentIsland = islandPlatforms.find(function (island) {
+    const islandBounds = getPlatformBounds(island);
+    return (
+      Math.abs(player.y - island.y) < 1 &&
+      playerBounds.left < islandBounds.right &&
+      playerBounds.right > islandBounds.left
+    );
+  });
+
+  if (!currentIsland) {
+    return false;
+  }
+
+  const connection = findBridgeConnection(currentIsland);
+  if (!connection) {
+    return false;
+  }
+
+  const { leftIsland, rightIsland, gap } = connection;
+  const heightDifference = Math.abs(leftIsland.y - rightIsland.y);
+  const segmentCount = Math.max(
+    3,
+    Math.ceil(gap / 48),
+    Math.ceil(heightDifference / 5)
+  );
+  const segmentSpacing = gap / segmentCount;
+  const bridge = {
+    leftIsland,
+    rightIsland,
+    startX: leftIsland.x + leftIsland.width,
+    startY: leftIsland.y,
+    endX: rightIsland.x,
+    endY: rightIsland.y,
+    createdAt: performance.now() / 1000,
+    platforms: []
+  };
+
+  for (let index = 0; index < segmentCount; index += 1) {
+    const progress = (index + 0.5) / segmentCount;
+    bridge.platforms.push({
+      x: bridge.startX + index * segmentSpacing,
+      y: bridge.startY + (bridge.endY - bridge.startY) * progress,
+      width: segmentSpacing + 1,
+      height: 20,
+      isBridge: true
+    });
+  }
+
+  platforms.push(...bridge.platforms);
+  bridges.push(bridge);
+  return true;
+}
+
 function updatePlayer(deltaTime) {
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
@@ -529,9 +666,19 @@ function updatePlayer(deltaTime) {
     }
 
     if (direction > 0 && previousBounds.right <= platformBounds.left) {
-      player.x = platformBounds.left - player.collisionWidth / 2;
+      const stepHeight = player.y - platformBounds.top;
+      if (platform.isBridge && player.grounded && stepHeight > 0 && stepHeight <= maximumStepHeight) {
+        player.y = platformBounds.top;
+      } else {
+        player.x = platformBounds.left - player.collisionWidth / 2;
+      }
     } else if (direction < 0 && previousBounds.left >= platformBounds.right) {
-      player.x = platformBounds.right + player.collisionWidth / 2;
+      const stepHeight = player.y - platformBounds.top;
+      if (platform.isBridge && player.grounded && stepHeight > 0 && stepHeight <= maximumStepHeight) {
+        player.y = platformBounds.top;
+      } else {
+        player.x = platformBounds.right + player.collisionWidth / 2;
+      }
     }
     playerBounds = getPlayerBounds();
   }
@@ -624,7 +771,7 @@ function drawParticles(time) {
   }
 }
 
-function drawScene(time = 0) {
+function drawScene(time = 0, effectTime = time) {
   context.clearRect(0, 0, sceneWidth, sceneHeight);
   drawBackground(time);
   drawStars(time);
@@ -640,7 +787,9 @@ function drawScene(time = 0) {
   drawIsland(-35, 432, 315, 91, "#63517f");
   drawIsland(759, 404, 295, 88, "#65507f");
 
-  drawBridge();
+  for (const bridge of bridges) {
+    drawBridge(bridge, time, effectTime);
+  }
 
   drawTree(83, 428, 0.78);
   drawTree(275, 428, 0.58);
@@ -671,7 +820,8 @@ function resizeCanvas() {
     0,
     0
   );
-  drawScene(performance.now() / 1000);
+  const time = performance.now() / 1000;
+  drawScene(prefersReducedMotion ? 0 : time, time);
 }
 
 function requestGameFrame() {
@@ -688,9 +838,18 @@ function animate(timestamp) {
   previousTimestamp = timestamp;
 
   updatePlayer(deltaTime);
-  drawScene(prefersReducedMotion ? 0 : timestamp / 1000);
+  const effectTime = timestamp / 1000;
+  drawScene(prefersReducedMotion ? 0 : effectTime, effectTime);
+  const bridgeEffectActive = bridges.some(function (bridge) {
+    return effectTime - bridge.createdAt < 0.8;
+  });
 
-  if (!prefersReducedMotion || pressedKeys.size > 0 || !player.grounded) {
+  if (
+    !prefersReducedMotion ||
+    pressedKeys.size > 0 ||
+    !player.grounded ||
+    bridgeEffectActive
+  ) {
     requestGameFrame();
   } else {
     previousTimestamp = 0;
@@ -717,6 +876,14 @@ window.addEventListener("keydown", function (event) {
     }
 
     requestGameFrame();
+    return;
+  }
+
+  if (key === "e") {
+    event.preventDefault();
+    if (!event.repeat && createMagicalBridge()) {
+      requestGameFrame();
+    }
     return;
   }
 
