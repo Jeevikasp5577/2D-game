@@ -6,6 +6,62 @@ const sceneHeight = 562.5;
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
 ).matches;
+const player = {
+  x: 183,
+  y: 432,
+  width: 72,
+  height: 96
+};
+
+const wizardSvg = `
+  <svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
+    <defs>
+      <linearGradient id="robe" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#df9cff"/>
+        <stop offset="1" stop-color="#6846a7"/>
+      </linearGradient>
+      <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1">
+        <stop stop-color="#7654bb"/>
+        <stop offset="1" stop-color="#30264f"/>
+      </linearGradient>
+      <radialGradient id="orb">
+        <stop stop-color="#fff5c7"/>
+        <stop offset=".45" stop-color="#9bf1ff"/>
+        <stop offset="1" stop-color="#9bf1ff" stop-opacity="0"/>
+      </radialGradient>
+    </defs>
+    <path d="M76 45v72" stroke="#d4b68e" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="76" cy="40" r="13" fill="url(#orb)"/>
+    <path d="M76 32v16M68 40h16" stroke="#f4edff" stroke-width="2" stroke-linecap="round"/>
+    <path d="M37 69 21 116q25 12 50 0L58 69Z" fill="#49336e"/>
+    <path d="M37 72q11-8 23 0l11 45q-22 8-44 0Z" fill="url(#robe)" stroke="#efc1ff" stroke-width="2"/>
+    <path d="m47 76 5 0 4 43-12 0Z" fill="#453365"/>
+    <path d="M34 87q13 8 29 1" fill="none" stroke="#f8d58a" stroke-width="4"/>
+    <circle cx="51" cy="91" r="3" fill="#fff1b0"/>
+    <path d="M36 116q-9 4-10 10h19l4-9M54 117l5 9h18q-3-7-12-10" fill="#292541"/>
+    <path d="M39 59q-4 5-5 12l8 6 8-8-2-9Z" fill="#f3c7b5"/>
+    <path d="M48 65q10-2 16 6l-5 8-11-3Z" fill="#c294ff"/>
+    <ellipse cx="46" cy="58" rx="12" ry="14" fill="#f4cbb8"/>
+    <path d="M35 58q0-16 13-16 11 0 12 13l-5-5-6 2-5-4-7 10Z" fill="#533c61"/>
+    <circle cx="42" cy="59" r="1.2" fill="#302543"/>
+    <circle cx="51" cy="59" r="1.2" fill="#302543"/>
+    <path d="M44 65q3 2 6 0" fill="none" stroke="#bd7186" stroke-width="1.5" stroke-linecap="round"/>
+    <path d="M32 52q-4-13-3-28l10 7L52 9l8 18 12 12 1 11q-20-5-41 2Z" fill="url(#hat)" stroke="#c99dff" stroke-width="2" stroke-linejoin="round"/>
+    <path d="M28 49q23-8 47 0l4 7q-25 9-54 0Z" fill="#382650" stroke="#d9b2ff" stroke-width="2"/>
+    <path d="M36 45q16-4 31 0" fill="none" stroke="#f2c579" stroke-width="3"/>
+    <path d="m51 27 2 5 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1Z" fill="#a5f4ff"/>
+    <circle cx="26" cy="42" r="2" fill="#ffe59a"/>
+    <circle cx="68" cy="32" r="2" fill="#a5f4ff"/>
+  </svg>
+`;
+
+const wizardSprite = new Image();
+wizardSprite.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(wizardSvg)}`;
+wizardSprite.addEventListener("load", function () {
+  if (prefersReducedMotion) {
+    drawScene(performance.now() / 1000);
+  }
+});
 
 const particles = Array.from({ length: 42 }, (_, index) => ({
   x: (index * 239 + 37) % sceneWidth,
@@ -284,41 +340,108 @@ function drawTree(x, y, scale) {
   context.restore();
 }
 
-function drawPlayer() {
-  const x = 183;
-  const y = 432;
-
-  context.save();
-  context.translate(x, y);
-  context.shadowColor = "rgba(207, 151, 255, 0.75)";
-  context.shadowBlur = 18;
-
-  context.fillStyle = "#c29bff";
+function drawFallbackWizard() {
+  context.fillStyle = "#423260";
   context.beginPath();
-  context.ellipse(0, -8, 16, 22, 0, Math.PI, 0);
-  context.lineTo(14, 0);
-  context.lineTo(-14, 0);
+  context.moveTo(-20, -48);
+  context.lineTo(-25, -2);
+  context.quadraticCurveTo(0, 9, 25, -2);
+  context.lineTo(18, -48);
   context.closePath();
+  context.fill();
+
+  const robe = context.createLinearGradient(-18, -48, 18, 0);
+  robe.addColorStop(0, "#e5a5ff");
+  robe.addColorStop(1, "#7954bd");
+  context.fillStyle = robe;
+  context.beginPath();
+  context.moveTo(-13, -49);
+  context.quadraticCurveTo(0, -56, 13, -49);
+  context.lineTo(20, -3);
+  context.quadraticCurveTo(0, 5, -20, -3);
+  context.closePath();
+  context.fill();
+
+  context.strokeStyle = "#f4d28c";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-15, -29);
+  context.quadraticCurveTo(0, -23, 16, -29);
+  context.stroke();
+  context.fillStyle = "#fff1b0";
+  context.beginPath();
+  context.arc(1, -28, 3, 0, Math.PI * 2);
+  context.fill();
+
+  context.fillStyle = "#292541";
+  context.fillRect(-18, -3, 13, 5);
+  context.fillRect(6, -3, 13, 5);
+
+  context.fillStyle = "#f1c8b7";
+  context.beginPath();
+  context.arc(0, -65, 12, 0, Math.PI * 2);
+  context.fill();
+  context.fillStyle = "#533c61";
+  context.beginPath();
+  context.arc(0, -68, 13, Math.PI, Math.PI * 2);
+  context.lineTo(12, -63);
+  context.lineTo(-12, -63);
+  context.closePath();
+  context.fill();
+
+  context.fillStyle = "#7654bb";
+  context.beginPath();
+  context.moveTo(-15, -71);
+  context.lineTo(-12, -94);
+  context.lineTo(-5, -88);
+  context.lineTo(4, -110);
+  context.lineTo(11, -88);
+  context.lineTo(20, -77);
+  context.lineTo(21, -71);
+  context.closePath();
+  context.fill();
+  context.fillStyle = "#382650";
+  context.beginPath();
+  context.ellipse(2, -71, 23, 5, 0, 0, Math.PI * 2);
+  context.fill();
+  context.strokeStyle = "#d9b2ff";
+  context.lineWidth = 2;
+  context.stroke();
+
+  context.strokeStyle = "#d4b68e";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(25, -2);
+  context.lineTo(25, -78);
+  context.stroke();
+  context.fillStyle = "#9bf1ff";
+  context.shadowColor = "#9bf1ff";
+  context.shadowBlur = 12;
+  context.beginPath();
+  context.arc(25, -84, 5, 0, Math.PI * 2);
   context.fill();
   context.shadowBlur = 0;
+}
 
-  context.fillStyle = "#e9c9ff";
-  context.beginPath();
-  context.arc(0, -36, 11, 0, Math.PI * 2);
-  context.fill();
+function drawPlayer(time) {
+  const x = Math.max(player.width / 2, Math.min(sceneWidth - player.width / 2, player.x));
+  const groundY = Math.max(player.height, Math.min(sceneHeight - 2, player.y));
+  const bob = Math.sin(time * 2.2) * 2;
+  const left = x - player.width / 2;
+  const top = groundY - player.height + bob;
 
-  context.fillStyle = "#302543";
-  context.beginPath();
-  context.arc(0, -39, 12, Math.PI, Math.PI * 2);
-  context.lineTo(11, -34);
-  context.lineTo(-11, -34);
-  context.closePath();
-  context.fill();
+  context.save();
+  context.shadowColor = "rgba(196, 146, 255, 0.9)";
+  context.shadowBlur = 16;
 
-  context.fillStyle = "#7deaff";
-  context.beginPath();
-  context.arc(4, -35, 1.4, 0, Math.PI * 2);
-  context.fill();
+  if (wizardSprite.complete && wizardSprite.naturalWidth > 0) {
+    context.drawImage(wizardSprite, left, top, player.width, player.height);
+  } else {
+    context.translate(x, groundY + bob);
+    context.scale(player.width / 72, player.height / 112);
+    drawFallbackWizard();
+  }
+
   context.restore();
 }
 
@@ -361,16 +484,16 @@ function drawScene(time = 0) {
   drawTree(83, 428, 0.78);
   drawTree(275, 428, 0.58);
   drawTree(921, 400, 0.72);
-  drawTree(393, 293, 0.37);
-  drawTree(628, 328, 0.4);
-  drawPlayer();
-  drawParticles(time);
-
   const mist = context.createLinearGradient(0, 420, 0, sceneHeight);
   mist.addColorStop(0, "rgba(135, 118, 207, 0)");
   mist.addColorStop(1, "rgba(106, 98, 160, 0.18)");
   context.fillStyle = mist;
   context.fillRect(0, 420, sceneWidth, sceneHeight - 420);
+
+  drawTree(393, 293, 0.37);
+  drawTree(628, 328, 0.4);
+  drawPlayer(time);
+  drawParticles(time);
 }
 
 function resizeCanvas() {
