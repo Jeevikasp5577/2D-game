@@ -8,8 +8,10 @@ const gameMessage = document.getElementById("game-message");
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
 const maxSpellEnergy = 100;
+const spellEnergyRegenerationRate = 6;
 let spellEnergy = 100;
 let messageTimeoutId = null;
+let gamePaused = document.hidden;
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
 ).matches;
@@ -48,9 +50,27 @@ let previousTimestamp = 0;
 
 function updateEnergyHud() {
   spellEnergy = Math.max(0, Math.min(maxSpellEnergy, spellEnergy));
-  energyValue.textContent = String(spellEnergy);
+  const displayedEnergy = String(Math.floor(spellEnergy));
+  if (energyValue.textContent !== displayedEnergy) {
+    energyValue.textContent = displayedEnergy;
+    energyMeter.setAttribute("aria-valuenow", displayedEnergy);
+  }
   energyFill.style.width = `${(spellEnergy / maxSpellEnergy) * 100}%`;
-  energyMeter.setAttribute("aria-valuenow", String(spellEnergy));
+}
+
+function regenerateSpellEnergy(deltaTime) {
+  if (gamePaused || spellEnergy >= maxSpellEnergy || deltaTime <= 0) {
+    return;
+  }
+
+  const previousEnergy = spellEnergy;
+  spellEnergy = Math.min(
+    maxSpellEnergy,
+    spellEnergy + spellEnergyRegenerationRate * deltaTime
+  );
+  if (spellEnergy !== previousEnergy) {
+    updateEnergyHud();
+  }
 }
 
 function showGameMessage(message) {
@@ -865,19 +885,25 @@ function resizeCanvas() {
 }
 
 function requestGameFrame() {
-  if (animationFrameId === null) {
+  if (!gamePaused && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animate);
   }
 }
 
 function animate(timestamp) {
   animationFrameId = null;
+  if (gamePaused) {
+    previousTimestamp = 0;
+    return;
+  }
+
   const deltaTime = previousTimestamp
     ? Math.min((timestamp - previousTimestamp) / 1000, 0.05)
     : 0;
   previousTimestamp = timestamp;
 
   updatePlayer(deltaTime);
+  regenerateSpellEnergy(deltaTime);
   const effectTime = timestamp / 1000;
   drawScene(prefersReducedMotion ? 0 : effectTime, effectTime);
   const bridgeEffectActive = bridges.some(function (bridge) {
@@ -888,6 +914,7 @@ function animate(timestamp) {
     !prefersReducedMotion ||
     pressedKeys.size > 0 ||
     !player.grounded ||
+    spellEnergy < maxSpellEnergy ||
     bridgeEffectActive
   ) {
     requestGameFrame();
@@ -942,6 +969,19 @@ window.addEventListener("keyup", function (event) {
 
 window.addEventListener("blur", function () {
   pressedKeys.clear();
+});
+
+document.addEventListener("visibilitychange", function () {
+  gamePaused = document.hidden;
+  pressedKeys.clear();
+  previousTimestamp = 0;
+
+  if (gamePaused && animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  } else if (!gamePaused) {
+    requestGameFrame();
+  }
 });
 
 window.addEventListener("resize", resizeCanvas);

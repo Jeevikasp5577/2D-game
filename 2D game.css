@@ -166,6 +166,18 @@ canvas {
   background: linear-gradient(90deg, #a46bff, #f3a5ff);
   box-shadow: 0 0 9px rgba(211, 135, 255, 0.75);
   transition: width 180ms ease-out;
+  animation: energy-glow 2.4s ease-in-out infinite;
+}
+
+@keyframes energy-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 7px rgba(211, 135, 255, 0.55);
+  }
+
+  50% {
+    box-shadow: 0 0 15px rgba(232, 161, 255, 0.95);
+  }
 }
 
 .hud-value,
@@ -371,5 +383,12 @@ canvas {
   .game-footer {
     margin-top: 13px;
     font-size: 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .energy-fill {
+    animation: none;
+    transition: none;
   }
 }
