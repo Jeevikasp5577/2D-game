@@ -9,6 +9,8 @@ const sceneWidth = 1000;
 const sceneHeight = 562.5;
 const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
+const bridgeLifetime = 24;
+const bridgeFadeDuration = 3;
 let spellEnergy = 100;
 let messageTimeoutId = null;
 let gamePaused = document.hidden || !document.hasFocus();
@@ -47,6 +49,7 @@ const maximumBridgeSlope = 0.75;
 const maximumStepHeight = 8;
 let animationFrameId = null;
 let previousTimestamp = 0;
+let gameTime = 0;
 
 function updateEnergyHud() {
   spellEnergy = Math.max(0, Math.min(maxSpellEnergy, spellEnergy));
@@ -133,7 +136,7 @@ const wizardSprite = new Image();
 wizardSprite.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(wizardSvg)}`;
 wizardSprite.addEventListener("load", function () {
   if (prefersReducedMotion) {
-    drawScene(performance.now() / 1000);
+    drawScene(0, gameTime);
   }
 });
 
@@ -386,6 +389,8 @@ function drawBridgeSparkle(x, y, size, opacity) {
 }
 
 function drawBridge(bridge, time, effectTime) {
+  const timeRemaining = bridge.expiresAt - effectTime;
+  const fade = Math.max(0, Math.min(1, timeRemaining / bridgeFadeDuration));
   const glow = context.createLinearGradient(
     bridge.startX,
     bridge.startY,
@@ -398,7 +403,7 @@ function drawBridge(bridge, time, effectTime) {
 
   context.save();
   context.strokeStyle = glow;
-  context.globalAlpha = 0.85 + Math.sin(time * 4) * 0.15;
+  context.globalAlpha = fade * (0.85 + Math.sin(time * 4) * 0.15);
   context.lineWidth = 5;
   context.shadowColor = "#ba78ff";
   context.shadowBlur = 18;
@@ -413,9 +418,12 @@ function drawBridge(bridge, time, effectTime) {
   context.stroke();
   context.restore();
 
+  context.save();
+  context.globalAlpha = fade;
   for (const segment of bridge.platforms) {
     drawPlatform(segment.x, segment.y + 5, segment.width);
   }
+  context.restore();
 
   const age = effectTime - bridge.createdAt;
   if (age >= 0 && age < 0.8) {
@@ -425,8 +433,27 @@ function drawBridge(bridge, time, effectTime) {
       const x = bridge.startX + (bridge.endX - bridge.startX) * progress;
       const y = bridge.startY + (bridge.endY - bridge.startY) * progress;
       const twinkle = 0.6 + Math.sin(age * 18 + index) * 0.4;
-      drawBridgeSparkle(x, y - 4, 4 + twinkle * 3, opacity * twinkle);
+      drawBridgeSparkle(x, y - 4, 4 + twinkle * 3, opacity * twinkle * fade);
     }
+  }
+
+  if (timeRemaining <= bridgeFadeDuration) {
+    const midpointX = (bridge.startX + bridge.endX) / 2;
+    const midpointY = (bridge.startY + bridge.endY) / 2;
+    const label = `${Math.ceil(timeRemaining)}s`;
+
+    context.save();
+    context.globalAlpha = fade;
+    context.font = "12px Consolas, monospace";
+    context.textAlign = "center";
+    context.textBaseline = "middle";
+    context.fillStyle = "rgba(19, 14, 39, 0.88)";
+    context.fillRect(midpointX - 18, midpointY - 31, 36, 20);
+    context.fillStyle = "#f4d8ff";
+    context.shadowColor = "#d4a0ff";
+    context.shadowBlur = 8;
+    context.fillText(label, midpointX, midpointY - 21);
+    context.restore();
   }
 }
 
@@ -635,7 +662,33 @@ function findBridgeConnection(origin) {
   return bestConnection;
 }
 
+function removeExpiredBridges(time) {
+  let removedBridge = false;
+
+  for (let bridgeIndex = bridges.length - 1; bridgeIndex >= 0; bridgeIndex -= 1) {
+    const bridge = bridges[bridgeIndex];
+    if (time < bridge.expiresAt) {
+      continue;
+    }
+
+    for (const segment of bridge.platforms) {
+      const platformIndex = platforms.indexOf(segment);
+      if (platformIndex !== -1) {
+        platforms.splice(platformIndex, 1);
+      }
+    }
+    bridges.splice(bridgeIndex, 1);
+    removedBridge = true;
+  }
+
+  return removedBridge;
+}
+
 function createMagicalBridge() {
+  if (removeExpiredBridges(gameTime)) {
+    requestGameFrame();
+  }
+
   if (!player.grounded) {
     showGameMessage("Land on an island to weave a bridge.");
     return false;
@@ -683,7 +736,8 @@ function createMagicalBridge() {
     startY: leftIsland.y,
     endX: rightIsland.x,
     endY: rightIsland.y,
-    createdAt: performance.now() / 1000,
+    createdAt: gameTime,
+    expiresAt: gameTime + bridgeLifetime,
     platforms: []
   };
 
@@ -880,8 +934,7 @@ function resizeCanvas() {
     0,
     0
   );
-  const time = performance.now() / 1000;
-  drawScene(prefersReducedMotion ? 0 : time, time);
+  drawScene(prefersReducedMotion ? 0 : gameTime, gameTime);
 }
 
 function requestGameFrame() {
@@ -921,13 +974,14 @@ function animate(timestamp) {
     ? Math.min((timestamp - previousTimestamp) / 1000, 0.05)
     : 0;
   previousTimestamp = timestamp;
+  gameTime += deltaTime;
 
+  removeExpiredBridges(gameTime);
   updatePlayer(deltaTime);
   regenerateSpellEnergy(deltaTime);
-  const effectTime = timestamp / 1000;
-  drawScene(prefersReducedMotion ? 0 : effectTime, effectTime);
+  drawScene(prefersReducedMotion ? 0 : gameTime, gameTime);
   const bridgeEffectActive = bridges.some(function (bridge) {
-    return effectTime - bridge.createdAt < 0.8;
+    return gameTime - bridge.createdAt < 0.8;
   });
 
   if (
@@ -935,6 +989,7 @@ function animate(timestamp) {
     pressedKeys.size > 0 ||
     !player.grounded ||
     spellEnergy < maxSpellEnergy ||
+    bridges.length > 0 ||
     bridgeEffectActive
   ) {
     requestGameFrame();
