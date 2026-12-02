@@ -21,8 +21,10 @@
       <div class="hud" aria-label="Game status">
         <div class="hud-card energy-card">
           <div class="hud-heading"><span class="hud-icon energy-icon">✦</span><span>ENERGY</span></div>
-          <div class="meter"><span class="energy-fill"></span></div>
-          <span class="hud-value">80 <small>/ 100</small></span>
+          <div class="meter" role="progressbar" aria-label="Spell energy" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+            <span class="energy-fill"></span>
+          </div>
+          <span class="hud-value"><span id="energy-value">100</span> <small>/ 100</small></span>
         </div>
         <div class="hud-card score-card">
           <div class="hud-heading"><span class="hud-icon score-icon">✧</span><span>SCORE</span></div>
@@ -40,6 +42,7 @@
         Your browser does not support HTML5 Canvas.
       </canvas>
 
+      <div id="game-message" class="game-message" role="status" aria-live="polite"></div>
       <div class="scene-note"><span class="note-sparkle">✦</span> THE STARFALL ISLES <span class="note-divider">·</span> NIGHT 01</div>
       <div class="corner-mark" aria-hidden="true">✧</div>
     </section>

@@ -1,8 +1,15 @@
 const canvas = document.getElementById("game-canvas");
 const context = canvas.getContext("2d");
+const energyValue = document.getElementById("energy-value");
+const energyFill = document.querySelector(".energy-fill");
+const energyMeter = document.querySelector(".meter");
+const gameMessage = document.getElementById("game-message");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
+const maxSpellEnergy = 100;
+let spellEnergy = 100;
+let messageTimeoutId = null;
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
 ).matches;
@@ -38,6 +45,27 @@ const maximumBridgeSlope = 0.75;
 const maximumStepHeight = 8;
 let animationFrameId = null;
 let previousTimestamp = 0;
+
+function updateEnergyHud() {
+  spellEnergy = Math.max(0, Math.min(maxSpellEnergy, spellEnergy));
+  energyValue.textContent = String(spellEnergy);
+  energyFill.style.width = `${(spellEnergy / maxSpellEnergy) * 100}%`;
+  energyMeter.setAttribute("aria-valuenow", String(spellEnergy));
+}
+
+function showGameMessage(message) {
+  gameMessage.textContent = message;
+  gameMessage.classList.add("is-visible");
+
+  if (messageTimeoutId !== null) {
+    window.clearTimeout(messageTimeoutId);
+  }
+
+  messageTimeoutId = window.setTimeout(function () {
+    gameMessage.classList.remove("is-visible");
+    messageTimeoutId = null;
+  }, 1800);
+}
 
 const wizardSvg = `
   <svg xmlns="http://www.w3.org/2000/svg" width="96" height="128" viewBox="0 0 96 128">
@@ -589,6 +617,7 @@ function findBridgeConnection(origin) {
 
 function createMagicalBridge() {
   if (!player.grounded) {
+    showGameMessage("Land on an island to weave a bridge.");
     return false;
   }
 
@@ -603,11 +632,19 @@ function createMagicalBridge() {
   });
 
   if (!currentIsland) {
+    showGameMessage("Stand on an island to weave a bridge.");
     return false;
   }
 
   const connection = findBridgeConnection(currentIsland);
   if (!connection) {
+    showGameMessage("No suitable island nearby.");
+    return false;
+  }
+
+  const energyCost = Math.max(10, Math.ceil(connection.distance / 12));
+  if (spellEnergy < energyCost) {
+    showGameMessage(`Not enough energy. Need ${energyCost}.`);
     return false;
   }
 
@@ -643,6 +680,9 @@ function createMagicalBridge() {
 
   platforms.push(...bridge.platforms);
   bridges.push(bridge);
+  spellEnergy -= energyCost;
+  updateEnergyHud();
+  showGameMessage(`Bridge woven! -${energyCost} energy`);
   return true;
 }
 
@@ -905,6 +945,7 @@ window.addEventListener("blur", function () {
 });
 
 window.addEventListener("resize", resizeCanvas);
+updateEnergyHud();
 resizeCanvas();
 
 if (!prefersReducedMotion) {
