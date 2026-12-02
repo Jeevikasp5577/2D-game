@@ -1,8 +1,6 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap');
-
 :root {
   color-scheme: dark;
-  font-family: "Manrope", "Segoe UI", sans-serif;
+  font-family: "Segoe UI", Arial, sans-serif;
   background: #0c0a18;
   color: #f4edff;
   font-synthesis: none;
@@ -15,7 +13,7 @@
 
 body {
   min-width: 320px;
-  min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
   display: grid;
   place-items: center;
@@ -27,7 +25,7 @@ body {
 }
 
 .game-shell {
-  width: min(100%, 1080px);
+  width: min(100%, 1080px, calc(177.78svh - 320px));
 }
 
 .game-header {
@@ -41,7 +39,7 @@ body {
 .eyebrow {
   margin: 0 0 8px;
   color: #a79abd;
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 10px;
   letter-spacing: 0.22em;
   text-transform: uppercase;
@@ -65,7 +63,7 @@ h1 span {
   gap: 9px;
   padding-bottom: 4px;
   color: #b7adc9;
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 9px;
   letter-spacing: 0.12em;
   white-space: nowrap;
@@ -85,7 +83,7 @@ h1 span {
   overflow: hidden;
   width: 100%;
   aspect-ratio: 16 / 9;
-  min-height: 300px;
+  min-height: 0;
   border: 1px solid rgba(193, 153, 255, 0.3);
   border-radius: 12px;
   background: #17142a;
@@ -129,7 +127,7 @@ canvas {
   gap: 7px;
   margin-bottom: 6px;
   color: #c3b9d7;
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 9px;
   letter-spacing: 0.12em;
 }
@@ -172,7 +170,7 @@ canvas {
 .hud-value,
 .score-value {
   color: #fff;
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 11px;
 }
 
@@ -194,7 +192,7 @@ canvas {
   display: block;
   margin-top: 3px;
   color: #8d839d;
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 7px;
   letter-spacing: 0.1em;
 }
@@ -214,7 +212,7 @@ canvas {
   bottom: 5%;
   left: 3.2%;
   color: rgba(220, 207, 240, 0.7);
-  font-family: "DM Mono", monospace;
+  font-family: Consolas, "Courier New", monospace;
   font-size: 8px;
   letter-spacing: 0.15em;
   pointer-events: none;
