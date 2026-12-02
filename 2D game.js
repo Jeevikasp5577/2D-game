@@ -11,7 +11,7 @@ const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
 let spellEnergy = 100;
 let messageTimeoutId = null;
-let gamePaused = document.hidden;
+let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
 ).matches;
@@ -890,6 +890,26 @@ function requestGameFrame() {
   }
 }
 
+function pauseGameplay() {
+  gamePaused = true;
+  pressedKeys.clear();
+  previousTimestamp = 0;
+
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+}
+
+function resumeGameplay() {
+  gamePaused = document.hidden || !document.hasFocus();
+  previousTimestamp = 0;
+
+  if (!gamePaused) {
+    requestGameFrame();
+  }
+}
+
 function animate(timestamp) {
   animationFrameId = null;
   if (gamePaused) {
@@ -924,6 +944,10 @@ function animate(timestamp) {
 }
 
 window.addEventListener("keydown", function (event) {
+  if (gamePaused) {
+    return;
+  }
+
   const key = event.key.toLowerCase();
 
   if (event.ctrlKey || event.metaKey || event.altKey) {
@@ -967,20 +991,13 @@ window.addEventListener("keyup", function (event) {
   pressedKeys.delete(event.key.toLowerCase());
 });
 
-window.addEventListener("blur", function () {
-  pressedKeys.clear();
-});
-
+window.addEventListener("blur", pauseGameplay);
+window.addEventListener("focus", resumeGameplay);
 document.addEventListener("visibilitychange", function () {
-  gamePaused = document.hidden;
-  pressedKeys.clear();
-  previousTimestamp = 0;
-
-  if (gamePaused && animationFrameId !== null) {
-    window.cancelAnimationFrame(animationFrameId);
-    animationFrameId = null;
-  } else if (!gamePaused) {
-    requestGameFrame();
+  if (document.hidden) {
+    pauseGameplay();
+  } else {
+    resumeGameplay();
   }
 });
 
