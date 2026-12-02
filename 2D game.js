@@ -8,13 +8,31 @@ const prefersReducedMotion = window.matchMedia(
 ).matches;
 const player = {
   x: 183,
-  y: 432,
+  y: 426,
   width: 72,
   height: 96,
-  speed: 300
+  speed: 300,
+  velocityY: 0,
+  grounded: true,
+  jumpSpeed: 560
 };
 const pressedKeys = new Set();
 const movementKeys = new Set(["arrowleft", "arrowright", "a", "d"]);
+const jumpKeys = new Set([" ", "arrowup"]);
+const gravity = 1300;
+const platforms = [
+  { x: 869, y: 278, width: 105 },
+  { x: 342, y: 292, width: 112 },
+  { x: 45, y: 319, width: 115 },
+  { x: 572, y: 328, width: 130 },
+  { x: 658, y: 377, width: 72 },
+  { x: 400, y: 386, width: 66 },
+  { x: 751, y: 387, width: 55 },
+  { x: 520, y: 396, width: 84 },
+  { x: 759, y: 397, width: 295 },
+  { x: 275, y: 406, width: 78 },
+  { x: -35, y: 426, width: 315 }
+];
 let animationFrameId = null;
 let previousTimestamp = 0;
 
@@ -431,7 +449,7 @@ function drawFallbackWizard() {
 function drawPlayer(time) {
   const x = Math.max(player.width / 2, Math.min(sceneWidth - player.width / 2, player.x));
   const groundY = Math.max(player.height, Math.min(sceneHeight - 2, player.y));
-  const bob = Math.sin(time * 2.2) * 2;
+  const bob = player.grounded ? Math.sin(time * 2.2) * 2 : 0;
   const left = x - player.width / 2;
   const top = groundY - player.height + bob;
 
@@ -450,6 +468,20 @@ function drawPlayer(time) {
   context.restore();
 }
 
+function overlapsPlatform(platform) {
+  return (
+    player.x + player.width / 2 > platform.x &&
+    player.x - player.width / 2 < platform.x + platform.width
+  );
+}
+
+function isPlayerSupported() {
+  const isOnPlatform = platforms.some(function (platform) {
+    return overlapsPlatform(platform) && Math.abs(player.y - platform.y) < 1;
+  });
+  return isOnPlatform || player.y >= sceneHeight - 2;
+}
+
 function updatePlayer(deltaTime) {
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
@@ -460,6 +492,36 @@ function updatePlayer(deltaTime) {
     player.width / 2,
     Math.min(sceneWidth - player.width / 2, player.x)
   );
+
+  if (player.grounded && !isPlayerSupported()) {
+    player.grounded = false;
+  }
+
+  if (!player.grounded) {
+    const previousY = player.y;
+    player.velocityY += gravity * deltaTime;
+    player.y += player.velocityY * deltaTime;
+
+    if (player.velocityY > 0) {
+      for (const platform of platforms) {
+        const crossedPlatform =
+          previousY <= platform.y && player.y >= platform.y;
+
+        if (overlapsPlatform(platform) && crossedPlatform) {
+          player.y = platform.y;
+          player.velocityY = 0;
+          player.grounded = true;
+          break;
+        }
+      }
+    }
+
+    if (!player.grounded && player.y >= sceneHeight - 2) {
+      player.y = sceneHeight - 2;
+      player.velocityY = 0;
+      player.grounded = true;
+    }
+  }
 }
 
 function drawParticles(time) {
@@ -546,7 +608,7 @@ function animate(timestamp) {
   updatePlayer(deltaTime);
   drawScene(prefersReducedMotion ? 0 : timestamp / 1000);
 
-  if (!prefersReducedMotion || pressedKeys.size > 0) {
+  if (!prefersReducedMotion || pressedKeys.size > 0 || !player.grounded) {
     requestGameFrame();
   } else {
     previousTimestamp = 0;
@@ -556,7 +618,27 @@ function animate(timestamp) {
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
 
-  if (!movementKeys.has(key) || event.ctrlKey || event.metaKey || event.altKey) {
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  if (jumpKeys.has(key) || event.code === "Space") {
+    event.preventDefault();
+
+    if (player.grounded && !isPlayerSupported()) {
+      player.grounded = false;
+    }
+
+    if (!event.repeat && player.grounded) {
+      player.velocityY = -player.jumpSpeed;
+      player.grounded = false;
+    }
+
+    requestGameFrame();
+    return;
+  }
+
+  if (!movementKeys.has(key)) {
     return;
   }
 
