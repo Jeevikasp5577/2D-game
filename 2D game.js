@@ -624,6 +624,35 @@ function isPlayerSupported() {
   return isOnPlatform || player.y >= sceneHeight - 2;
 }
 
+function findNearbyPlatformSupport(maxVerticalDistance, bridgesOnly = false) {
+  const playerBounds = getPlayerBounds();
+  let closestPlatform = null;
+  let closestDistance = maxVerticalDistance + 1;
+
+  for (const platform of platforms) {
+    if (bridgesOnly && !platform.isBridge) {
+      continue;
+    }
+
+    const platformBounds = getPlatformBounds(platform);
+    const overlapsHorizontally =
+      playerBounds.left < platformBounds.right &&
+      playerBounds.right > platformBounds.left;
+    const verticalDistance = Math.abs(player.y - platformBounds.top);
+
+    if (
+      overlapsHorizontally &&
+      verticalDistance <= maxVerticalDistance &&
+      verticalDistance < closestDistance
+    ) {
+      closestPlatform = platform;
+      closestDistance = verticalDistance;
+    }
+  }
+
+  return closestPlatform;
+}
+
 function findBridgeConnection(origin) {
   let bestConnection = null;
 
@@ -772,6 +801,9 @@ function updatePlayer(deltaTime) {
     Math.min(sceneWidth - player.width / 2, player.x)
   );
 
+  const nearbyBridgeSupport = player.grounded
+    ? findNearbyPlatformSupport(maximumStepHeight, true)
+    : null;
   let playerBounds = getPlayerBounds();
   for (const platform of platforms) {
     const platformBounds = getPlatformBounds(platform);
@@ -779,20 +811,20 @@ function updatePlayer(deltaTime) {
       continue;
     }
 
+    if (player.grounded && nearbyBridgeSupport) {
+      const bridgeSupportBounds = getPlatformBounds(nearbyBridgeSupport);
+      if (
+        platform.isBridge ||
+        Math.abs(platformBounds.top - bridgeSupportBounds.top) <= maximumStepHeight
+      ) {
+        continue;
+      }
+    }
+
     if (direction > 0 && previousBounds.right <= platformBounds.left) {
-      const stepHeight = player.y - platformBounds.top;
-      if (platform.isBridge && player.grounded && stepHeight > 0 && stepHeight <= maximumStepHeight) {
-        player.y = platformBounds.top;
-      } else {
-        player.x = platformBounds.left - player.collisionWidth / 2;
-      }
+      player.x = platformBounds.left - player.collisionWidth / 2;
     } else if (direction < 0 && previousBounds.left >= platformBounds.right) {
-      const stepHeight = player.y - platformBounds.top;
-      if (platform.isBridge && player.grounded && stepHeight > 0 && stepHeight <= maximumStepHeight) {
-        player.y = platformBounds.top;
-      } else {
-        player.x = platformBounds.right + player.collisionWidth / 2;
-      }
+      player.x = platformBounds.right + player.collisionWidth / 2;
     }
     playerBounds = getPlayerBounds();
   }
@@ -801,6 +833,14 @@ function updatePlayer(deltaTime) {
     player.width / 2,
     Math.min(sceneWidth - player.width / 2, player.x)
   );
+
+  if (player.grounded) {
+    const support = findNearbyPlatformSupport(maximumStepHeight);
+    if (support) {
+      player.y = support.y;
+      player.velocityY = 0;
+    }
+  }
 
   if (player.grounded && !isPlayerSupported()) {
     player.grounded = false;
@@ -811,27 +851,64 @@ function updatePlayer(deltaTime) {
     player.y += player.velocityY * deltaTime;
 
     playerBounds = getPlayerBounds();
-    for (const platform of platforms) {
-      const platformBounds = getPlatformBounds(platform);
-      if (!rectanglesOverlap(playerBounds, platformBounds)) {
-        continue;
+    let verticalCollision = null;
+
+    if (player.velocityY >= 0) {
+      for (const platform of platforms) {
+        const platformBounds = getPlatformBounds(platform);
+        const overlapsHorizontally =
+          playerBounds.left < platformBounds.right &&
+          playerBounds.right > platformBounds.left;
+        const crossedTop =
+          previousBounds.bottom <= platformBounds.top &&
+          playerBounds.bottom >= platformBounds.top;
+
+        if (
+          overlapsHorizontally &&
+          crossedTop &&
+          (!verticalCollision || platformBounds.top < verticalCollision.top)
+        ) {
+          verticalCollision = platformBounds;
+        }
       }
 
-      const crossedTop =
-        previousBounds.bottom <= platformBounds.top &&
-        playerBounds.bottom >= platformBounds.top;
-      const crossedBottom =
-        previousBounds.top >= platformBounds.bottom &&
-        playerBounds.top <= platformBounds.bottom;
-
-      if (crossedTop && player.velocityY >= 0) {
-        player.y = platformBounds.top;
+      if (verticalCollision) {
+        player.y = verticalCollision.top;
         player.velocityY = 0;
         player.grounded = true;
-      } else if (crossedBottom && player.velocityY < 0) {
-        player.y = platformBounds.bottom + player.collisionHeight;
+      }
+    } else {
+      for (const platform of platforms) {
+        const platformBounds = getPlatformBounds(platform);
+        const overlapsHorizontally =
+          playerBounds.left < platformBounds.right &&
+          playerBounds.right > platformBounds.left;
+        const crossedBottom =
+          previousBounds.top >= platformBounds.bottom &&
+          playerBounds.top <= platformBounds.bottom;
+
+        if (
+          overlapsHorizontally &&
+          crossedBottom &&
+          (!verticalCollision || platformBounds.bottom > verticalCollision.bottom)
+        ) {
+          verticalCollision = platformBounds;
+        }
+      }
+
+      if (verticalCollision) {
+        player.y = verticalCollision.bottom + player.collisionHeight;
         player.velocityY = 0;
-      } else {
+      }
+    }
+
+    if (!verticalCollision) {
+      for (const platform of platforms) {
+        const platformBounds = getPlatformBounds(platform);
+        if (!rectanglesOverlap(playerBounds, platformBounds)) {
+          continue;
+        }
+
         const overlapLeft = playerBounds.right - platformBounds.left;
         const overlapRight = platformBounds.right - playerBounds.left;
         const overlapTop = playerBounds.bottom - platformBounds.top;
@@ -854,9 +931,9 @@ function updatePlayer(deltaTime) {
             ? platformBounds.left - player.collisionWidth / 2
             : platformBounds.right + player.collisionWidth / 2;
         }
-      }
 
-      playerBounds = getPlayerBounds();
+        playerBounds = getPlayerBounds();
+      }
     }
 
     if (!player.grounded && player.y >= sceneHeight - 2) {
