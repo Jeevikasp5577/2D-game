@@ -49,6 +49,9 @@ const finalIslandBonus = 500;
 const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
 const bridgeFadeDuration = 3;
+const disappearingPlatformCycle = 24;
+const disappearingPlatformWarningDuration = 3;
+const disappearingPlatformHiddenDuration = 5;
 const levelDefinitions = [
   {
     number: 1,
@@ -64,7 +67,8 @@ const levelDefinitions = [
   {
     number: 3,
     title: "Disappearing Bridges",
-    bridgeLifetime: 10
+    bridgeLifetime: 10,
+    timeLimit: 120
   }
 ];
 const tutorialHints = {
@@ -146,6 +150,13 @@ const islandPlatforms = [
   finalIsland,
   startingIsland
 ];
+const levelThreeBridgeRoute = [
+  startingIsland,
+  islandPlatforms[2],
+  islandPlatforms[1],
+  islandPlatforms[3],
+  finalIsland
+];
 const trainingIsland = islandPlatforms[1];
 const defaultIslandPositions = islandPlatforms.map(function (island) {
   return { x: island.x, y: island.y };
@@ -191,6 +202,12 @@ const shiftingIslands = [
     amplitude: 15,
     phase: 5.2
   }
+];
+const disappearingPlatforms = [
+  { platform: islandPlatforms[2], phaseOffset: 0, warning: false, hidden: false },
+  { platform: islandPlatforms[1], phaseOffset: 4, warning: false, hidden: false },
+  { platform: islandPlatforms[3], phaseOffset: 8, warning: false, hidden: false },
+  { platform: islandPlatforms[0], phaseOffset: 12, warning: false, hidden: false }
 ];
 const islandTopColors = ["#75648c", "#6b6589", "#66788a", "#63778a", "#65507f", "#63517f"];
 const visitedIslands = new Set([startingIsland]);
@@ -272,7 +289,7 @@ function updateLevelTimerHud() {
   const totalSeconds = Math.max(0, Math.ceil(levelTimeRemaining));
   const minutes = Math.floor(totalSeconds / 60);
   const seconds = totalSeconds % 60;
-  const visible = currentLevel === 2 && gameStarted;
+  const visible = (currentLevel === 2 || currentLevel === 3) && gameStarted;
   const display =
     `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
   const ariaLabel = `${totalSeconds} seconds remaining`;
@@ -293,7 +310,7 @@ function updateLevelTimerHud() {
 }
 
 function updateLevelTimer(deltaTime) {
-  if (currentLevel !== 2 || !gameStarted || gameOver) {
+  if ((currentLevel !== 2 && currentLevel !== 3) || !gameStarted || gameOver) {
     return;
   }
 
@@ -326,6 +343,11 @@ function updateTutorialHint(step) {
 }
 
 function configureLevelLayout() {
+  for (const disappearing of disappearingPlatforms) {
+    disappearing.warning = false;
+    disappearing.hidden = false;
+  }
+
   for (let index = 0; index < islandPlatforms.length; index += 1) {
     const island = islandPlatforms[index];
     island.x = defaultIslandPositions[index].x;
@@ -342,6 +364,17 @@ function configureLevelLayout() {
     trainingIsland.width = 220;
     activeIslandPlatforms.push(startingIsland, trainingIsland, finalIsland);
     return;
+  }
+
+  if (currentLevel === 3) {
+    islandPlatforms[0].x = 850;
+    islandPlatforms[0].y = 250;
+    islandPlatforms[1].x = 600;
+    islandPlatforms[1].y = 300;
+    islandPlatforms[2].x = 410;
+    islandPlatforms[2].y = 350;
+    islandPlatforms[3].x = 770;
+    islandPlatforms[3].y = 340;
   }
 
   activeIslandPlatforms.push(...islandPlatforms);
@@ -388,7 +421,7 @@ function updateGameStateHud() {
   if (gameWon) {
     nextState = "victory";
   } else if (gameTimedOut) {
-    nextState = "timeout";
+    nextState = currentLevel === 3 ? "game-over" : "timeout";
   } else if (gameOver) {
     nextState = "game-over";
   } else if (!gameStarted) {
@@ -610,9 +643,7 @@ function restartGame() {
   gameTimedOut = false;
   gameStarted = true;
   gameTime = 0;
-  levelTimeRemaining = currentLevel === 2
-    ? levelDefinitions[currentLevel - 1].timeLimit
-    : 0;
+  levelTimeRemaining = levelDefinitions[currentLevel - 1].timeLimit || 0;
   levelTimerWarningShown = false;
   previousTimestamp = 0;
   pauseMenuOpen = false;
@@ -715,6 +746,9 @@ function awardReachedIsland() {
 
   const playerBounds = getPlayerBounds();
   const reachedIsland = activeIslandPlatforms.find(function (island) {
+    if (!platforms.includes(island)) {
+      return false;
+    }
     const islandBounds = getPlatformBounds(island);
     return (
       Math.abs(player.y - island.y) < 1 &&
@@ -751,9 +785,7 @@ function awardReachedIsland() {
     updateTutorialHint("bridge");
   }
 
-  const reachedPortal =
-    currentLevel === 3 ||
-    Math.abs(player.x - finalPortalX) <= finalPortalRadius;
+  const reachedPortal = Math.abs(player.x - finalPortalX) <= finalPortalRadius;
   if (reachedFinalIsland && reachedPortal) {
     updateTutorialHint("");
     finishGame("victory");
@@ -792,10 +824,12 @@ function finishGame(outcome) {
 
   resultCard.dataset.outcome = gameWon
     ? "victory"
-    : gameTimedOut ? "timeout" : "game-over";
+    : gameTimedOut && currentLevel !== 3 ? "timeout" : "game-over";
   resultTitle.textContent = gameWon
-    ? currentLevel === 1 ? "LEVEL 1 COMPLETED!" : "VICTORY!"
-    : gameTimedOut ? "TIME UP!" : "GAME OVER";
+    ? currentLevel === 1
+      ? "LEVEL 1 COMPLETED!"
+      : currentLevel === 3 ? "LEVEL 3 COMPLETED!" : "VICTORY!"
+    : gameTimedOut && currentLevel !== 3 ? "TIME UP!" : "GAME OVER";
   if (gameWon) {
     unlockFollowingLevel();
     const nextLevel = levelDefinitions[currentLevel];
@@ -810,8 +844,9 @@ function finishGame(outcome) {
     }
   } else if (gameTimedOut) {
     nextLevelButton.hidden = true;
-    resultDescription.textContent =
-      "The 90-second challenge has ended. Restart and try again!";
+    resultDescription.textContent = currentLevel === 3
+      ? "The 120-second challenge has ended. Restart and try again!"
+      : "The 90-second challenge has ended. Restart and try again!";
   } else {
     nextLevelButton.hidden = true;
     resultDescription.textContent =
@@ -953,6 +988,24 @@ function createBridgeParticles(bridge) {
       duration: 0.65 + (index % 4) * 0.08,
       size: 1.5 + (index % 3),
       color: index % 2 === 0 ? "#a5f4ff" : "#ffd5ff"
+    });
+  }
+}
+
+function createPlatformDissolveParticles(platform) {
+  for (let index = 0; index < 20; index += 1) {
+    const progress = (index + 0.5) / 20;
+    const angle = index * 2.399963;
+    const speed = 24 + (index % 4) * 8;
+    effectParticles.push({
+      x: platform.x + platform.width * progress,
+      y: platform.y + (index % 3) * 5,
+      velocityX: Math.cos(angle) * speed,
+      velocityY: Math.sin(angle) * speed - 14,
+      createdAt: gameTime,
+      duration: 0.55 + (index % 3) * 0.1,
+      size: 2 + (index % 3),
+      color: index % 2 === 0 ? "#c9a2ff" : "#a5f4ff"
     });
   }
 }
@@ -1521,8 +1574,19 @@ function findBridgeConnection(origin) {
   let bestConnection = null;
 
   for (const candidate of activeIslandPlatforms) {
-    if (candidate === origin) {
+    if (candidate === origin || !platforms.includes(candidate)) {
       continue;
+    }
+    if (currentLevel === 3) {
+      const originRouteIndex = levelThreeBridgeRoute.indexOf(origin);
+      const candidateRouteIndex = levelThreeBridgeRoute.indexOf(candidate);
+      if (
+        originRouteIndex === -1 ||
+        candidateRouteIndex === -1 ||
+        Math.abs(originRouteIndex - candidateRouteIndex) !== 1
+      ) {
+        continue;
+      }
     }
 
     const leftIsland = origin.x < candidate.x ? origin : candidate;
@@ -1569,6 +1633,9 @@ function removeExpiredBridges(time) {
       if (platformIndex !== -1) {
         platforms.splice(platformIndex, 1);
       }
+    }
+    if (currentLevel === 3) {
+      createBridgeParticles(bridge);
     }
     bridges.splice(bridgeIndex, 1);
     playSoundEffect("expire");
@@ -1688,7 +1755,42 @@ function resetShiftingIslands() {
   }
 }
 
+function updateDisappearingPlatforms() {
+  const warningStart =
+    disappearingPlatformCycle -
+    disappearingPlatformHiddenDuration -
+    disappearingPlatformWarningDuration;
+  const hiddenStart = warningStart + disappearingPlatformWarningDuration;
+
+  for (const disappearing of disappearingPlatforms) {
+    const phase =
+      (gameTime + disappearing.phaseOffset) % disappearingPlatformCycle;
+    const shouldBeHidden = phase >= hiddenStart;
+    if (shouldBeHidden !== disappearing.hidden) {
+      const platformIndex = platforms.indexOf(disappearing.platform);
+      if (shouldBeHidden && platformIndex !== -1) {
+        platforms.splice(platformIndex, 1);
+      } else if (!shouldBeHidden && platformIndex === -1) {
+        platforms.push(disappearing.platform);
+      }
+      platformBoundsCache.delete(disappearing.platform);
+      createPlatformDissolveParticles(disappearing.platform);
+      disappearing.hidden = shouldBeHidden;
+    }
+
+    disappearing.warning =
+      !shouldBeHidden && phase >= warningStart;
+    disappearing.warningTimeRemaining = disappearing.warning
+      ? hiddenStart - phase
+      : 0;
+  }
+}
+
 function updateLevelMechanics() {
+  if (currentLevel === 3) {
+    updateDisappearingPlatforms();
+    return;
+  }
   if (currentLevel !== 2) {
     return;
   }
@@ -2013,6 +2115,19 @@ function drawScene(time = 0, effectTime = time) {
 
   for (const island of activeIslandPlatforms) {
     const islandIndex = islandPlatforms.indexOf(island);
+    const disappearing = currentLevel === 3
+      ? disappearingPlatforms.find(function (entry) {
+          return entry.platform === island;
+        })
+      : null;
+    if (disappearing && disappearing.hidden) {
+      continue;
+    }
+
+    if (disappearing && disappearing.warning) {
+      context.save();
+      context.globalAlpha = 0.72 + Math.sin(time * 10) * 0.18;
+    }
     drawIsland(
       island.x,
       island.y + 7,
@@ -2020,6 +2135,38 @@ function drawScene(time = 0, effectTime = time) {
       island.height - 7,
       islandTopColors[islandIndex]
     );
+    if (disappearing && disappearing.warning) {
+      context.restore();
+
+      const label = `FADING ${Math.ceil(disappearing.warningTimeRemaining)}s`;
+      context.save();
+      context.font = "700 10px Consolas, monospace";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      const labelWidth = context.measureText(label).width + 16;
+      context.fillStyle = "rgba(42, 25, 68, 0.9)";
+      context.strokeStyle = "rgba(229, 199, 255, 0.8)";
+      context.lineWidth = 1;
+      context.fillRect(
+        island.x + island.width / 2 - labelWidth / 2,
+        island.y - 27,
+        labelWidth,
+        18
+      );
+      context.strokeRect(
+        island.x + island.width / 2 - labelWidth / 2,
+        island.y - 27,
+        labelWidth,
+        18
+      );
+      context.fillStyle = "#f4d8ff";
+      context.fillText(
+        label,
+        island.x + island.width / 2,
+        island.y - 18
+      );
+      context.restore();
+    }
   }
 
   for (const bridge of bridges) {
@@ -2127,7 +2274,7 @@ function animate(timestamp) {
       !prefersReducedMotion ||
       pressedKeys.size > 0 ||
       hasTouchMovementInput() ||
-      currentLevel === 2 ||
+      levelTimeRemaining > 0 ||
       !player.grounded ||
       spellEnergy < maxSpellEnergy ||
       bridges.length > 0 ||
