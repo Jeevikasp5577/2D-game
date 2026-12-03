@@ -5,12 +5,18 @@ const energyFill = document.querySelector(".energy-fill");
 const energyMeter = document.querySelector(".meter");
 const gameMessage = document.getElementById("game-message");
 const healthHearts = document.getElementById("health-hearts");
+const healthCaption = document.getElementById("health-caption");
+const scoreValue = document.getElementById("score-value");
+const bestScoreValue = document.getElementById("best-score");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
 const startingPosition = { x: 183, y: 426 };
 const maxHealth = 3;
 const respawnDuration = 1.1;
+const bestScoreStorageKey = "magicalBridgeBestScore";
+const pointsPerIsland = 100;
+const finalIslandBonus = 500;
 const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
 const bridgeLifetime = 24;
@@ -21,6 +27,8 @@ let messageTimeoutId = null;
 let respawnTimeRemaining = 0;
 let fallHandled = false;
 let gameOver = false;
+let score = 0;
+let bestScore = 0;
 let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
@@ -41,14 +49,17 @@ const pressedKeys = new Set();
 const movementKeys = new Set(["arrowleft", "arrowright", "a", "d"]);
 const jumpKeys = new Set([" ", "arrowup"]);
 const gravity = 1300;
+const finalIsland = { x: 759, y: 397, width: 295, height: 95 };
+const startingIsland = { x: -35, y: 426, width: 315, height: 97 };
 const islandPlatforms = [
   { x: 869, y: 278, width: 105, height: 57 },
   { x: 342, y: 292, width: 112, height: 55 },
   { x: 45, y: 319, width: 115, height: 55 },
   { x: 572, y: 328, width: 130, height: 64 },
-  { x: 759, y: 397, width: 295, height: 95 },
-  { x: -35, y: 426, width: 315, height: 97 }
+  finalIsland,
+  startingIsland
 ];
+const visitedIslands = new Set([startingIsland]);
 const platforms = islandPlatforms.slice();
 const bridges = [];
 const maximumBridgeGap = 520;
@@ -75,6 +86,76 @@ function updateHealthHud() {
     heart.classList.toggle("is-depleted", index >= health);
   });
   healthHearts.setAttribute("aria-label", `${health} of ${maxHealth} health`);
+  healthCaption.textContent = health === 0
+    ? "GAME OVER"
+    : health === 1
+      ? "ONE HEART LEFT"
+      : "ALL IS WELL";
+}
+
+function formatScore(value) {
+  return String(value).padStart(4, "0");
+}
+
+function updateScoreHud() {
+  scoreValue.textContent = formatScore(score);
+  bestScoreValue.textContent = formatScore(bestScore);
+}
+
+function loadBestScore() {
+  try {
+    const storedScore = window.localStorage.getItem(bestScoreStorageKey);
+    const parsedScore = Number(storedScore);
+    if (
+      storedScore !== null &&
+      Number.isSafeInteger(parsedScore) &&
+      parsedScore >= 0
+    ) {
+      bestScore = parsedScore;
+    }
+  } catch (error) {
+    console.error("Unable to load the best score from local storage.", error);
+  }
+}
+
+function saveBestScore() {
+  try {
+    window.localStorage.setItem(bestScoreStorageKey, String(bestScore));
+  } catch (error) {
+    console.error("Unable to save the best score to local storage.", error);
+  }
+}
+
+function awardReachedIsland() {
+  if (!player.grounded) {
+    return;
+  }
+
+  const playerBounds = getPlayerBounds();
+  const reachedIsland = islandPlatforms.find(function (island) {
+    const islandBounds = getPlatformBounds(island);
+    return (
+      Math.abs(player.y - island.y) < 1 &&
+      playerBounds.left < islandBounds.right &&
+      playerBounds.right > islandBounds.left
+    );
+  });
+
+  if (!reachedIsland || visitedIslands.has(reachedIsland)) {
+    return;
+  }
+
+  visitedIslands.add(reachedIsland);
+  score += pointsPerIsland;
+  if (reachedIsland === finalIsland) {
+    score += finalIslandBonus;
+  }
+
+  if (score > bestScore) {
+    bestScore = score;
+    saveBestScore();
+  }
+  updateScoreHud();
 }
 
 function handlePlayerFall() {
@@ -1006,6 +1087,8 @@ function updatePlayer(deltaTime) {
   if (player.y - player.collisionHeight > sceneHeight) {
     handlePlayerFall();
   }
+
+  awardReachedIsland();
 }
 
 function drawParticles(time) {
@@ -1125,15 +1208,18 @@ function animate(timestamp) {
     return gameTime - bridge.createdAt < 0.8;
   });
 
-  if (!gameOver && (
-    !prefersReducedMotion ||
+  if (
+    !gameOver &&
+    (
+      !prefersReducedMotion ||
       pressedKeys.size > 0 ||
       !player.grounded ||
       spellEnergy < maxSpellEnergy ||
       bridges.length > 0 ||
       bridgeEffectActive ||
       respawnTimeRemaining > 0
-  )) {
+    )
+  ) {
     requestGameFrame();
   } else {
     previousTimestamp = 0;
@@ -1201,6 +1287,8 @@ document.addEventListener("visibilitychange", function () {
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
 updateHealthHud();
+loadBestScore();
+updateScoreHud();
 resizeCanvas();
 
 if (!prefersReducedMotion) {
