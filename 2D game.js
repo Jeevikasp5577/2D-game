@@ -8,6 +8,9 @@ const healthHearts = document.getElementById("health-hearts");
 const healthCaption = document.getElementById("health-caption");
 const scoreValue = document.getElementById("score-value");
 const bestScoreValue = document.getElementById("best-score");
+const bridgeCountValue = document.getElementById("bridge-count");
+const gameStateLabel = document.getElementById("game-state-label");
+const gameStateIndicator = document.getElementById("game-state-indicator");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
@@ -29,6 +32,9 @@ let fallHandled = false;
 let gameOver = false;
 let score = 0;
 let bestScore = 0;
+let bridgesCreated = 0;
+let gameStarted = false;
+let gameState = "";
 let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
@@ -102,6 +108,45 @@ function updateScoreHud() {
   bestScoreValue.textContent = formatScore(bestScore);
 }
 
+function updateBridgeHud() {
+  bridgeCountValue.textContent = String(bridgesCreated);
+  bridgeCountValue.setAttribute(
+    "aria-label",
+    `${bridgesCreated} bridges created`
+  );
+}
+
+function updateGameStateHud() {
+  const nextState = gameOver
+    ? "game-over"
+    : gamePaused
+      ? "paused"
+      : respawnTimeRemaining > 0
+        ? "respawning"
+        : gameStarted
+          ? "playing"
+          : "ready";
+
+  if (nextState === gameState) {
+    return;
+  }
+
+  gameState = nextState;
+  gameStateLabel.textContent = nextState === "game-over"
+    ? "GAME OVER"
+    : nextState.toUpperCase();
+  gameStateIndicator.parentElement.dataset.state = nextState;
+}
+
+function startGame() {
+  if (gameStarted) {
+    return;
+  }
+
+  gameStarted = true;
+  updateGameStateHud();
+}
+
 function loadBestScore() {
   try {
     const storedScore = window.localStorage.getItem(bestScoreStorageKey);
@@ -170,6 +215,7 @@ function handlePlayerFall() {
 
   if (health === 0) {
     gameOver = true;
+    updateGameStateHud();
     if (messageTimeoutId !== null) {
       window.clearTimeout(messageTimeoutId);
       messageTimeoutId = null;
@@ -184,6 +230,7 @@ function handlePlayerFall() {
   player.velocityY = 0;
   player.grounded = true;
   respawnTimeRemaining = respawnDuration;
+  updateGameStateHud();
   showGameMessage("A heart was lost - returning to the starting isle");
 }
 
@@ -917,6 +964,8 @@ function createMagicalBridge() {
 
   platforms.push(...bridge.platforms);
   bridges.push(bridge);
+  bridgesCreated += 1;
+  updateBridgeHud();
   spellEnergy -= energyCost;
   updateEnergyHud();
   showGameMessage(`Bridge woven! -${energyCost} energy`);
@@ -932,6 +981,7 @@ function updatePlayer(deltaTime) {
     respawnTimeRemaining = Math.max(0, respawnTimeRemaining - deltaTime);
     if (respawnTimeRemaining === 0) {
       fallHandled = false;
+      updateGameStateHud();
     }
     return;
   }
@@ -1169,6 +1219,7 @@ function requestGameFrame() {
 
 function pauseGameplay() {
   gamePaused = true;
+  updateGameStateHud();
   pressedKeys.clear();
   previousTimestamp = 0;
 
@@ -1181,6 +1232,7 @@ function pauseGameplay() {
 function resumeGameplay() {
   gamePaused = document.hidden || !document.hasFocus();
   previousTimestamp = 0;
+  updateGameStateHud();
 
   if (!gamePaused) {
     requestGameFrame();
@@ -1239,6 +1291,7 @@ window.addEventListener("keydown", function (event) {
 
   if (jumpKeys.has(key) || event.code === "Space") {
     event.preventDefault();
+    startGame();
 
     if (player.grounded && !isPlayerSupported()) {
       player.grounded = false;
@@ -1255,6 +1308,7 @@ window.addEventListener("keydown", function (event) {
 
   if (key === "e") {
     event.preventDefault();
+    startGame();
     if (!event.repeat && createMagicalBridge()) {
       requestGameFrame();
     }
@@ -1266,6 +1320,7 @@ window.addEventListener("keydown", function (event) {
   }
 
   event.preventDefault();
+  startGame();
   pressedKeys.add(key);
   requestGameFrame();
 });
@@ -1289,6 +1344,8 @@ updateEnergyHud();
 updateHealthHud();
 loadBestScore();
 updateScoreHud();
+updateBridgeHud();
+updateGameStateHud();
 resizeCanvas();
 
 if (!prefersReducedMotion) {

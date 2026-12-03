@@ -25,7 +25,7 @@ body {
 }
 
 .game-shell {
-  width: min(100%, 1080px, calc(177.78svh - 320px));
+  width: min(100%, 1080px, calc(177.78svh - 490px));
 }
 
 .game-header {
@@ -62,11 +62,32 @@ h1 span {
   align-items: center;
   gap: 9px;
   padding-bottom: 4px;
-  color: #b7adc9;
+  color: #d3c7e5;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 9px;
-  letter-spacing: 0.12em;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   white-space: nowrap;
+}
+
+.status-label[data-state="ready"] {
+  color: #cbb8ed;
+}
+
+.status-label[data-state="playing"] {
+  color: #9ef4e2;
+}
+
+.status-label[data-state="paused"] {
+  color: #c0b9cf;
+}
+
+.status-label[data-state="respawning"] {
+  color: #ffd994;
+}
+
+.status-label[data-state="game-over"] {
+  color: #ff91c8;
 }
 
 .status-dot,
@@ -100,25 +121,25 @@ canvas {
 }
 
 .hud {
-  position: absolute;
-  z-index: 1;
-  top: 5.2%;
-  left: 3.2%;
-  right: 3.2%;
   display: flex;
   align-items: flex-start;
   gap: 10px;
+  margin-bottom: 12px;
   pointer-events: none;
 }
 
 .hud-card {
-  min-width: 128px;
+  min-width: 112px;
   padding: 10px 12px;
   border: 1px solid rgba(204, 177, 255, 0.2);
   border-radius: 7px;
-  background: rgba(15, 13, 31, 0.74);
+  background: rgba(15, 13, 31, 0.84);
   box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18);
   backdrop-filter: blur(8px);
+}
+
+.energy-card {
+  min-width: 128px;
 }
 
 .hud-heading {
@@ -128,7 +149,7 @@ canvas {
   margin-bottom: 6px;
   color: #c3b9d7;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 9px;
+  font-size: 10px;
   letter-spacing: 0.12em;
 }
 
@@ -144,6 +165,10 @@ canvas {
   color: #89dcff;
 }
 
+.bridge-icon {
+  color: #9ef4e2;
+}
+
 .health-icon,
 .hearts {
   color: #ff91c8;
@@ -151,8 +176,8 @@ canvas {
 
 .meter {
   width: 100%;
-  height: 4px;
-  margin: 7px 0 5px;
+  height: 6px;
+  margin: 8px 0 6px;
   overflow: hidden;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.13);
@@ -206,7 +231,7 @@ canvas {
   margin-top: 3px;
   color: #8d839d;
   font-family: Consolas, "Courier New", monospace;
-  font-size: 7px;
+  font-size: 8px;
   letter-spacing: 0.1em;
 }
 
@@ -344,15 +369,13 @@ canvas {
   }
 
   .hud {
-    top: 4%;
-    left: 3%;
-    right: 3%;
     gap: 5px;
+    margin-bottom: 8px;
   }
 
   .hud-card {
     min-width: 0;
-    padding: 6px 7px;
+    padding: 6px;
   }
 
   .hud-heading {
@@ -369,6 +392,10 @@ canvas {
     min-width: 0;
   }
 
+  .energy-card {
+    min-width: 0;
+  }
+
   .score-value {
     font-size: 11px;
   }
@@ -379,7 +406,7 @@ canvas {
 
   .hud-value small,
   .hud-caption {
-    font-size: 6px;
+    font-size: 7px;
   }
 
   .hearts {

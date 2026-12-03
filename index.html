@@ -14,10 +14,13 @@
         <p class="eyebrow">A little world of wonder</p>
         <h1>MAGICAL <span>BRIDGE</span></h1>
       </div>
-      <div class="status-label"><span class="status-dot"></span> THE CROSSING AWAITS</div>
+      <div class="status-label" id="game-state" role="status" aria-live="polite">
+        <span class="status-dot" id="game-state-indicator"></span>
+        <span id="game-state-label">READY</span>
+      </div>
     </header>
 
-    <section class="game-frame" aria-label="Magical Bridge game">
+    <section class="game-screen" aria-label="Magical Bridge game">
       <div class="hud" aria-label="Game status">
         <div class="hud-card energy-card">
           <div class="hud-heading"><span class="hud-icon energy-icon">✦</span><span>ENERGY</span></div>
@@ -38,15 +41,22 @@
           </div>
           <span class="hud-caption" id="health-caption">ALL IS WELL</span>
         </div>
+        <div class="hud-card bridge-card">
+          <div class="hud-heading"><span class="hud-icon bridge-icon">⌁</span><span>BRIDGES</span></div>
+          <span class="score-value" id="bridge-count" aria-label="0 bridges created">0</span>
+          <span class="hud-caption">CREATED</span>
+        </div>
       </div>
 
-      <canvas id="game-canvas" aria-label="A small traveler stands before a glowing magical bridge between floating islands">
-        Your browser does not support HTML5 Canvas.
-      </canvas>
+      <div class="game-frame">
+        <canvas id="game-canvas" aria-label="A small traveler stands before a glowing magical bridge between floating islands">
+          Your browser does not support HTML5 Canvas.
+        </canvas>
 
-      <div id="game-message" class="game-message" role="status" aria-live="polite"></div>
-      <div class="scene-note"><span class="note-sparkle">✦</span> THE STARFALL ISLES <span class="note-divider">·</span> NIGHT 01</div>
-      <div class="corner-mark" aria-hidden="true">✧</div>
+        <div id="game-message" class="game-message" role="status" aria-live="polite"></div>
+        <div class="scene-note"><span class="note-sparkle">✦</span> THE STARFALL ISLES <span class="note-divider">·</span> NIGHT 01</div>
+        <div class="corner-mark" aria-hidden="true">✧</div>
+      </div>
     </section>
 
     <footer class="game-footer">
