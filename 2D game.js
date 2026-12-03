@@ -20,6 +20,8 @@ const levelPlayButtons = document.querySelectorAll("[data-level-play]");
 const backToTitleButton = document.getElementById("back-to-title");
 const levelLabel = document.getElementById("level-label");
 const tutorialHint = document.getElementById("tutorial-hint");
+const levelTimerCard = document.getElementById("level-timer-card");
+const levelTimerValue = document.getElementById("level-timer");
 const touchControlButtons = document.querySelectorAll("[data-touch-action]");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume-game");
@@ -41,6 +43,7 @@ const maxHealth = 3;
 const respawnDuration = 1.1;
 const bestScoreStorageKey = "magicalBridgeBestScore";
 const unlockedLevelStorageKey = "magicalBridgeUnlockedLevel";
+const levelTimerWarningThreshold = 15;
 const pointsPerIsland = 100;
 const finalIslandBonus = 500;
 const maxSpellEnergy = 100;
@@ -55,7 +58,8 @@ const levelDefinitions = [
   {
     number: 2,
     title: "Shifting Islands",
-    bridgeLifetime: 24
+    bridgeLifetime: 24,
+    timeLimit: 90
   },
   {
     number: 3,
@@ -97,6 +101,7 @@ let fallHandled = false;
 let tutorialStep = "";
 let gameOver = false;
 let gameWon = false;
+let gameTimedOut = false;
 let currentLevel = 1;
 let highestUnlockedLevel = 1;
 let score = 0;
@@ -150,10 +155,42 @@ const defaultIslandSizes = islandPlatforms.map(function (island) {
 });
 const activeIslandPlatforms = [startingIsland, trainingIsland, finalIsland];
 const shiftingIslands = [
-  { platform: islandPlatforms[0], baseY: islandPlatforms[0].y, amplitude: 13, phase: 0.4 },
-  { platform: islandPlatforms[1], baseY: islandPlatforms[1].y, amplitude: 16, phase: 2.1 },
-  { platform: islandPlatforms[2], baseY: islandPlatforms[2].y, amplitude: 12, phase: 3.5 },
-  { platform: islandPlatforms[3], baseY: islandPlatforms[3].y, amplitude: 15, phase: 5.2 }
+  {
+    platform: islandPlatforms[0],
+    baseX: islandPlatforms[0].x,
+    baseY: islandPlatforms[0].y,
+    amplitudeX: 18,
+    horizontalPhase: 1.1,
+    amplitude: 13,
+    phase: 0.4
+  },
+  {
+    platform: islandPlatforms[1],
+    baseX: islandPlatforms[1].x,
+    baseY: islandPlatforms[1].y,
+    amplitudeX: 20,
+    horizontalPhase: 2.5,
+    amplitude: 16,
+    phase: 2.1
+  },
+  {
+    platform: islandPlatforms[2],
+    baseX: islandPlatforms[2].x,
+    baseY: islandPlatforms[2].y,
+    amplitudeX: 16,
+    horizontalPhase: 4.2,
+    amplitude: 12,
+    phase: 3.5
+  },
+  {
+    platform: islandPlatforms[3],
+    baseX: islandPlatforms[3].x,
+    baseY: islandPlatforms[3].y,
+    amplitudeX: 20,
+    horizontalPhase: 5.7,
+    amplitude: 15,
+    phase: 5.2
+  }
 ];
 const islandTopColors = ["#75648c", "#6b6589", "#66788a", "#63778a", "#65507f", "#63517f"];
 const visitedIslands = new Set([startingIsland]);
@@ -169,6 +206,8 @@ const maximumStepHeight = 8;
 let animationFrameId = null;
 let previousTimestamp = 0;
 let gameTime = 0;
+let levelTimeRemaining = 0;
+let levelTimerWarningShown = false;
 
 function updateEnergyHud() {
   spellEnergy = Math.max(0, Math.min(maxSpellEnergy, spellEnergy));
@@ -227,6 +266,52 @@ function updateBridgeHud() {
 function updateLevelLabel() {
   const level = levelDefinitions[currentLevel - 1];
   levelLabel.textContent = `LEVEL ${level.number} · ${level.title.toUpperCase()}`;
+}
+
+function updateLevelTimerHud() {
+  const totalSeconds = Math.max(0, Math.ceil(levelTimeRemaining));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+  const visible = currentLevel === 2 && gameStarted;
+  const display =
+    `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  const ariaLabel = `${totalSeconds} seconds remaining`;
+
+  if (levelTimerCard.hidden === visible) {
+    levelTimerCard.hidden = !visible;
+  }
+  if (levelTimerValue.textContent !== display) {
+    levelTimerValue.textContent = display;
+  }
+  if (levelTimerValue.getAttribute("aria-label") !== ariaLabel) {
+    levelTimerValue.setAttribute("aria-label", ariaLabel);
+  }
+  levelTimerCard.classList.toggle(
+    "is-urgent",
+    visible && totalSeconds > 0 && totalSeconds <= levelTimerWarningThreshold
+  );
+}
+
+function updateLevelTimer(deltaTime) {
+  if (currentLevel !== 2 || !gameStarted || gameOver) {
+    return;
+  }
+
+  levelTimeRemaining = Math.max(0, levelTimeRemaining - deltaTime);
+  updateLevelTimerHud();
+
+  if (
+    !levelTimerWarningShown &&
+    levelTimeRemaining > 0 &&
+    levelTimeRemaining <= levelTimerWarningThreshold
+  ) {
+    levelTimerWarningShown = true;
+    showGameMessage("15 SECONDS LEFT! Reach the glowing portal!");
+  }
+
+  if (levelTimeRemaining === 0) {
+    finishGame("timeout");
+  }
 }
 
 function updateTutorialHint(step) {
@@ -302,6 +387,8 @@ function updateGameStateHud() {
   let nextState = "playing";
   if (gameWon) {
     nextState = "victory";
+  } else if (gameTimedOut) {
+    nextState = "timeout";
   } else if (gameOver) {
     nextState = "game-over";
   } else if (!gameStarted) {
@@ -319,7 +406,9 @@ function updateGameStateHud() {
   gameState = nextState;
   gameStateLabel.textContent = nextState === "game-over"
     ? "GAME OVER"
-    : nextState.toUpperCase();
+    : nextState === "timeout"
+      ? "TIME UP"
+      : nextState.toUpperCase();
   gameStateIndicator.parentElement.dataset.state = nextState;
 }
 
@@ -518,8 +607,13 @@ function restartGame() {
   fallHandled = false;
   gameOver = false;
   gameWon = false;
+  gameTimedOut = false;
   gameStarted = true;
   gameTime = 0;
+  levelTimeRemaining = currentLevel === 2
+    ? levelDefinitions[currentLevel - 1].timeLimit
+    : 0;
+  levelTimerWarningShown = false;
   previousTimestamp = 0;
   pauseMenuOpen = false;
   gamePaused = document.hidden || !document.hasFocus();
@@ -536,6 +630,7 @@ function restartGame() {
   resultOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").removeAttribute("inert");
   updateLevelLabel();
+  updateLevelTimerHud();
   updateTutorialHint(currentLevel === 1 ? "move" : "");
   updateEnergyHud();
   updateHealthHud();
@@ -657,7 +752,7 @@ function awardReachedIsland() {
   }
 
   const reachedPortal =
-    currentLevel !== 1 ||
+    currentLevel === 3 ||
     Math.abs(player.x - finalPortalX) <= finalPortalRadius;
   if (reachedFinalIsland && reachedPortal) {
     updateTutorialHint("");
@@ -672,6 +767,7 @@ function finishGame(outcome) {
 
   gameOver = true;
   gameWon = outcome === "victory";
+  gameTimedOut = outcome === "timeout";
   gamePaused = true;
   pauseMenuOpen = false;
   pressedKeys.clear();
@@ -694,10 +790,12 @@ function finishGame(outcome) {
   pauseOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").setAttribute("inert", "");
 
-  resultCard.dataset.outcome = gameWon ? "victory" : "game-over";
+  resultCard.dataset.outcome = gameWon
+    ? "victory"
+    : gameTimedOut ? "timeout" : "game-over";
   resultTitle.textContent = gameWon
     ? currentLevel === 1 ? "LEVEL 1 COMPLETED!" : "VICTORY!"
-    : "GAME OVER";
+    : gameTimedOut ? "TIME UP!" : "GAME OVER";
   if (gameWon) {
     unlockFollowingLevel();
     const nextLevel = levelDefinitions[currentLevel];
@@ -710,6 +808,10 @@ function finishGame(outcome) {
       resultDescription.textContent =
         "You completed every challenge and brought light to the Starfall Isles.";
     }
+  } else if (gameTimedOut) {
+    nextLevelButton.hidden = true;
+    resultDescription.textContent =
+      "The 90-second challenge has ended. Restart and try again!";
   } else {
     nextLevelButton.hidden = true;
     resultDescription.textContent =
@@ -1580,6 +1682,7 @@ function createMagicalBridge() {
 
 function resetShiftingIslands() {
   for (const motion of shiftingIslands) {
+    motion.platform.x = motion.baseX;
     motion.platform.y = motion.baseY;
     platformBoundsCache.delete(motion.platform);
   }
@@ -1590,24 +1693,74 @@ function updateLevelMechanics() {
     return;
   }
 
+  const playerBounds = getPlayerBounds();
+  const playerWasOnIsland = player.grounded && activeIslandPlatforms.some(function (island) {
+    return (
+      Math.abs(playerBounds.bottom - island.y) < 1 &&
+      playerBounds.left < island.x + island.width &&
+      playerBounds.right > island.x
+    );
+  });
+
   for (const motion of shiftingIslands) {
+    const previousX = motion.platform.x;
+    const previousY = motion.platform.y;
+    const nextX = motion.baseX +
+      Math.sin(gameTime * 0.6 + motion.horizontalPhase) * motion.amplitudeX;
     const nextY = motion.baseY + Math.sin(gameTime * 0.8 + motion.phase) * motion.amplitude;
-    if (motion.platform.y !== nextY) {
+    const playerWasOnPlatform =
+      player.grounded &&
+      Math.abs(playerBounds.bottom - previousY) < 1 &&
+      playerBounds.left < previousX + motion.platform.width &&
+      playerBounds.right > previousX;
+
+    if (playerWasOnPlatform) {
+      player.x += nextX - previousX;
+      player.y += nextY - previousY;
+    }
+
+    if (motion.platform.x !== nextX || motion.platform.y !== nextY) {
+      motion.platform.x = nextX;
       motion.platform.y = nextY;
       platformBoundsCache.delete(motion.platform);
     }
   }
 
   for (const bridge of bridges) {
+    bridge.startX = bridge.leftIsland.x + bridge.leftIsland.width;
+    bridge.endX = bridge.rightIsland.x;
     bridge.startY = bridge.leftIsland.y;
     bridge.endY = bridge.rightIsland.y;
     const segmentCount = bridge.platforms.length;
+    const segmentSpacing = (bridge.endX - bridge.startX) / segmentCount;
     for (let index = 0; index < segmentCount; index += 1) {
       const progress = (index + 0.5) / segmentCount;
       const segment = bridge.platforms[index];
+      const previousX = segment.x;
+      const previousY = segment.y;
+      const nextX = bridge.startX + index * segmentSpacing;
       const nextY = bridge.startY + (bridge.endY - bridge.startY) * progress;
-      if (segment.y !== nextY) {
+      const nextWidth = segmentSpacing + 1;
+      const playerWasOnSegment =
+        player.grounded &&
+        !playerWasOnIsland &&
+        Math.abs(playerBounds.bottom - previousY) < 1 &&
+        playerBounds.left < previousX + segment.width &&
+        playerBounds.right > previousX;
+
+      if (playerWasOnSegment) {
+        player.x += nextX - previousX;
+        player.y += nextY - previousY;
+      }
+
+      if (
+        segment.x !== nextX ||
+        segment.y !== nextY ||
+        segment.width !== nextWidth
+      ) {
+        segment.x = nextX;
         segment.y = nextY;
+        segment.width = nextWidth;
         platformBoundsCache.delete(segment);
       }
     }
@@ -1957,6 +2110,11 @@ function animate(timestamp) {
   updateLevelMechanics();
   removeExpiredBridges(gameTime);
   updatePlayer(deltaTime);
+  updateLevelTimer(deltaTime);
+  if (gameOver) {
+    return;
+  }
+
   regenerateSpellEnergy(deltaTime);
   drawScene(prefersReducedMotion ? 0 : gameTime, gameTime);
   const bridgeEffectActive = bridges.some(function (bridge) {
@@ -1969,6 +2127,7 @@ function animate(timestamp) {
       !prefersReducedMotion ||
       pressedKeys.size > 0 ||
       hasTouchMovementInput() ||
+      currentLevel === 2 ||
       !player.grounded ||
       spellEnergy < maxSpellEnergy ||
       bridges.length > 0 ||
@@ -2137,6 +2296,7 @@ updateBridgeHud();
 updateGameStateHud();
 updateLevelCards();
 updateLevelLabel();
+updateLevelTimerHud();
 updateSoundToggle();
 configureLevelLayout();
 platforms.length = 0;
