@@ -19,6 +19,7 @@ const levelSelectScreen = document.getElementById("level-select-screen");
 const levelPlayButtons = document.querySelectorAll("[data-level-play]");
 const backToTitleButton = document.getElementById("back-to-title");
 const levelLabel = document.getElementById("level-label");
+const tutorialHint = document.getElementById("tutorial-hint");
 const touchControlButtons = document.querySelectorAll("[data-touch-action]");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume-game");
@@ -62,6 +63,12 @@ const levelDefinitions = [
     bridgeLifetime: 10
   }
 ];
+const tutorialHints = {
+  move: "MOVE: Use ← / → or A / D to reach the edge, then jump with SPACE or ↑ to the floating island.",
+  jump: "NICE JUMP! Keep moving right and land on the small floating island.",
+  bridge: "BRIDGE: From the floating island, press E to weave a bridge. It uses energy, which regenerates over time.",
+  portal: "CROSS THE BRIDGE, then move to the glowing portal on the final island."
+};
 const soundEffects = {
   jump: [
     { startFrequency: 390, endFrequency: 650, duration: 0.12, peakGain: 0.07 }
@@ -87,6 +94,7 @@ let messageTimeoutId = null;
 let energyEffectTimeoutId = null;
 let respawnTimeRemaining = 0;
 let fallHandled = false;
+let tutorialStep = "";
 let gameOver = false;
 let gameWon = false;
 let currentLevel = 1;
@@ -123,6 +131,8 @@ const jumpKeys = new Set([" ", "arrowup"]);
 const gravity = 1300;
 const finalIsland = { x: 759, y: 397, width: 295, height: 95 };
 const startingIsland = { x: -35, y: 426, width: 315, height: 97 };
+const finalPortalX = finalIsland.x + 185;
+const finalPortalRadius = 38;
 const islandPlatforms = [
   { x: 869, y: 278, width: 105, height: 57 },
   { x: 342, y: 292, width: 112, height: 55 },
@@ -131,6 +141,14 @@ const islandPlatforms = [
   finalIsland,
   startingIsland
 ];
+const trainingIsland = islandPlatforms[1];
+const defaultIslandPositions = islandPlatforms.map(function (island) {
+  return { x: island.x, y: island.y };
+});
+const defaultIslandSizes = islandPlatforms.map(function (island) {
+  return { width: island.width, height: island.height };
+});
+const activeIslandPlatforms = [startingIsland, trainingIsland, finalIsland];
 const shiftingIslands = [
   { platform: islandPlatforms[0], baseY: islandPlatforms[0].y, amplitude: 13, phase: 0.4 },
   { platform: islandPlatforms[1], baseY: islandPlatforms[1].y, amplitude: 16, phase: 2.1 },
@@ -139,7 +157,7 @@ const shiftingIslands = [
 ];
 const islandTopColors = ["#75648c", "#6b6589", "#66788a", "#63778a", "#65507f", "#63517f"];
 const visitedIslands = new Set([startingIsland]);
-const platforms = islandPlatforms.slice();
+const platforms = activeIslandPlatforms.slice();
 // Level-two motion invalidates cached bounds whenever it changes platform geometry.
 const platformBoundsCache = new WeakMap();
 const bridges = [];
@@ -209,6 +227,39 @@ function updateBridgeHud() {
 function updateLevelLabel() {
   const level = levelDefinitions[currentLevel - 1];
   levelLabel.textContent = `LEVEL ${level.number} · ${level.title.toUpperCase()}`;
+}
+
+function updateTutorialHint(step) {
+  tutorialStep = step;
+  const hint = currentLevel === 1 ? tutorialHints[step] || "" : "";
+  if (tutorialHint.textContent !== hint) {
+    tutorialHint.textContent = hint;
+  }
+  if (tutorialHint.hidden !== !hint) {
+    tutorialHint.hidden = !hint;
+  }
+}
+
+function configureLevelLayout() {
+  for (let index = 0; index < islandPlatforms.length; index += 1) {
+    const island = islandPlatforms[index];
+    island.x = defaultIslandPositions[index].x;
+    island.y = defaultIslandPositions[index].y;
+    island.width = defaultIslandSizes[index].width;
+    island.height = defaultIslandSizes[index].height;
+    platformBoundsCache.delete(island);
+  }
+
+  activeIslandPlatforms.length = 0;
+  if (currentLevel === 1) {
+    trainingIsland.x = 310;
+    trainingIsland.y = 390;
+    trainingIsland.width = 220;
+    activeIslandPlatforms.push(startingIsland, trainingIsland, finalIsland);
+    return;
+  }
+
+  activeIslandPlatforms.push(...islandPlatforms);
 }
 
 function updateLevelCards() {
@@ -447,8 +498,9 @@ function restartGame() {
 
   bridges.length = 0;
   resetShiftingIslands();
+  configureLevelLayout();
   platforms.length = 0;
-  platforms.push(...islandPlatforms);
+  platforms.push(...activeIslandPlatforms);
   effectParticles.length = 0;
   visitedIslands.clear();
   visitedIslands.add(startingIsland);
@@ -484,6 +536,7 @@ function restartGame() {
   resultOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").removeAttribute("inert");
   updateLevelLabel();
+  updateTutorialHint(currentLevel === 1 ? "move" : "");
   updateEnergyHud();
   updateHealthHud();
   updateScoreHud();
@@ -566,7 +619,7 @@ function awardReachedIsland() {
   }
 
   const playerBounds = getPlayerBounds();
-  const reachedIsland = islandPlatforms.find(function (island) {
+  const reachedIsland = activeIslandPlatforms.find(function (island) {
     const islandBounds = getPlatformBounds(island);
     return (
       Math.abs(player.y - island.y) < 1 &&
@@ -575,24 +628,39 @@ function awardReachedIsland() {
     );
   });
 
-  if (!reachedIsland || visitedIslands.has(reachedIsland)) {
+  if (!reachedIsland) {
     return;
   }
 
-  visitedIslands.add(reachedIsland);
-  score += pointsPerIsland;
   const reachedFinalIsland = reachedIsland === finalIsland;
-  if (reachedFinalIsland) {
-    score += finalIslandBonus;
+  if (!visitedIslands.has(reachedIsland)) {
+    visitedIslands.add(reachedIsland);
+    score += pointsPerIsland;
+    if (reachedFinalIsland) {
+      score += finalIslandBonus;
+    }
+
+    if (score > bestScore) {
+      bestScore = score;
+      saveBestScore();
+    }
+    updateScoreHud();
   }
 
-  if (score > bestScore) {
-    bestScore = score;
-    saveBestScore();
+  if (
+    currentLevel === 1 &&
+    reachedIsland === trainingIsland &&
+    tutorialStep !== "bridge" &&
+    tutorialStep !== "portal"
+  ) {
+    updateTutorialHint("bridge");
   }
-  updateScoreHud();
 
-  if (reachedFinalIsland) {
+  const reachedPortal =
+    currentLevel !== 1 ||
+    Math.abs(player.x - finalPortalX) <= finalPortalRadius;
+  if (reachedFinalIsland && reachedPortal) {
+    updateTutorialHint("");
     finishGame("victory");
   }
 }
@@ -620,13 +688,16 @@ function finishGame(outcome) {
 
   gameMessage.classList.remove("is-visible");
   gameMessage.textContent = "";
+  updateTutorialHint("");
   pauseOverlay.classList.remove("is-visible");
   pauseOverlay.setAttribute("aria-hidden", "true");
   pauseOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").setAttribute("inert", "");
 
   resultCard.dataset.outcome = gameWon ? "victory" : "game-over";
-  resultTitle.textContent = gameWon ? "VICTORY!" : "GAME OVER";
+  resultTitle.textContent = gameWon
+    ? currentLevel === 1 ? "LEVEL 1 COMPLETED!" : "VICTORY!"
+    : "GAME OVER";
   if (gameWon) {
     unlockFollowingLevel();
     const nextLevel = levelDefinitions[currentLevel];
@@ -1116,6 +1187,46 @@ function drawTree(x, y, scale) {
   context.restore();
 }
 
+function drawPortal(time) {
+  const pulse = prefersReducedMotion
+    ? 0.5
+    : 0.5 + (Math.sin(time * 3) + 1) * 0.2;
+  const top = finalIsland.y - 78;
+  const base = finalIsland.y + 2;
+  const left = finalPortalX - 30;
+  const right = finalPortalX + 30;
+
+  context.save();
+  context.shadowColor = "#8ff7ff";
+  context.shadowBlur = 18 + pulse * 12;
+  context.fillStyle = "rgba(91, 188, 255, 0.24)";
+  context.strokeStyle = "#a9f5ff";
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(left, base);
+  context.lineTo(left, top + 31);
+  context.quadraticCurveTo(left, top, finalPortalX, top);
+  context.quadraticCurveTo(right, top, right, top + 31);
+  context.lineTo(right, base);
+  context.closePath();
+  context.fill();
+  context.stroke();
+
+  context.shadowBlur = 0;
+  context.strokeStyle = `rgba(222, 251, 255, ${0.55 + pulse * 0.35})`;
+  context.lineWidth = 1.5;
+  context.beginPath();
+  context.moveTo(left + 7, base);
+  context.lineTo(left + 7, top + 32);
+  context.quadraticCurveTo(left + 7, top + 8, finalPortalX, top + 8);
+  context.quadraticCurveTo(right - 7, top + 8, right - 7, top + 32);
+  context.lineTo(right - 7, base);
+  context.stroke();
+  context.restore();
+
+  drawBridgeSparkle(finalPortalX, top + 21, 4 + pulse * 2, pulse);
+}
+
 function drawFallbackWizard() {
   context.fillStyle = "#423260";
   context.beginPath();
@@ -1307,7 +1418,7 @@ function findNearbyPlatformSupport(maxVerticalDistance, bridgesOnly = false) {
 function findBridgeConnection(origin) {
   let bestConnection = null;
 
-  for (const candidate of islandPlatforms) {
+  for (const candidate of activeIslandPlatforms) {
     if (candidate === origin) {
       continue;
     }
@@ -1376,7 +1487,7 @@ function createMagicalBridge() {
   }
 
   const playerBounds = getPlayerBounds();
-  const currentIsland = islandPlatforms.find(function (island) {
+  const currentIsland = activeIslandPlatforms.find(function (island) {
     const islandBounds = getPlatformBounds(island);
     return (
       Math.abs(player.y - island.y) < 1 &&
@@ -1387,6 +1498,24 @@ function createMagicalBridge() {
 
   if (!currentIsland) {
     showGameMessage("Stand on an island to weave a bridge.");
+    return false;
+  }
+
+  if (currentLevel === 1 && currentIsland !== trainingIsland) {
+    showGameMessage(
+      tutorialStep === "move" || tutorialStep === "jump"
+        ? "Jump to the floating island before weaving a bridge."
+        : "Stand on the floating island to create your bridge."
+    );
+    return false;
+  }
+
+  if (
+    currentLevel === 1 &&
+    tutorialStep !== "bridge" &&
+    tutorialStep !== "portal"
+  ) {
+    showGameMessage("Reach the floating island first.");
     return false;
   }
 
@@ -1442,6 +1571,9 @@ function createMagicalBridge() {
   updateEnergyHud();
   triggerEnergyConsumptionEffect();
   playSoundEffect("bridge");
+  if (currentLevel === 1 && tutorialStep === "bridge") {
+    updateTutorialHint("portal");
+  }
   showGameMessage(`Bridge woven! -${energyCost} energy`);
   return true;
 }
@@ -1726,14 +1858,14 @@ function drawScene(time = 0, effectTime = time) {
   drawCloud(481, 236, 132, 0.16, time, 1.3);
   drawCloud(861, 298, 184, 0.2, time, 1.7);
 
-  for (let index = 0; index < islandPlatforms.length; index += 1) {
-    const island = islandPlatforms[index];
+  for (const island of activeIslandPlatforms) {
+    const islandIndex = islandPlatforms.indexOf(island);
     drawIsland(
       island.x,
       island.y + 7,
       island.width,
       island.height - 7,
-      islandTopColors[index]
+      islandTopColors[islandIndex]
     );
   }
 
@@ -1743,15 +1875,20 @@ function drawScene(time = 0, effectTime = time) {
 
   drawTree(83, startingIsland.y + 2, 0.78);
   drawTree(275, startingIsland.y + 2, 0.58);
-  drawTree(finalIsland.x + 162, finalIsland.y + 3, 0.72);
+  drawTree(finalIsland.x + 72, finalIsland.y + 3, 0.72);
   const mist = context.createLinearGradient(0, 420, 0, sceneHeight);
   mist.addColorStop(0, "rgba(135, 118, 207, 0)");
   mist.addColorStop(1, "rgba(106, 98, 160, 0.18)");
   context.fillStyle = mist;
   context.fillRect(0, 420, sceneWidth, sceneHeight - 420);
 
-  drawTree(islandPlatforms[1].x + 51, islandPlatforms[1].y + 1, 0.37);
-  drawTree(islandPlatforms[3].x + 56, islandPlatforms[3].y, 0.4);
+  if (currentLevel === 1) {
+    drawTree(trainingIsland.x + 51, trainingIsland.y + 1, 0.37);
+  } else {
+    drawTree(islandPlatforms[1].x + 51, islandPlatforms[1].y + 1, 0.37);
+    drawTree(islandPlatforms[3].x + 56, islandPlatforms[3].y, 0.4);
+  }
+  drawPortal(time);
   drawPlayer(time);
   drawPlayerSparkles(time);
   drawEffectParticles(effectTime);
@@ -1854,6 +1991,9 @@ function jumpPlayer(shouldJump = true) {
     player.velocityY = -player.jumpSpeed;
     player.grounded = false;
     playSoundEffect("jump");
+    if (currentLevel === 1 && tutorialStep === "move") {
+      updateTutorialHint("jump");
+    }
   }
 
   requestGameFrame();
@@ -1998,6 +2138,9 @@ updateGameStateHud();
 updateLevelCards();
 updateLevelLabel();
 updateSoundToggle();
+configureLevelLayout();
+platforms.length = 0;
+platforms.push(...activeIslandPlatforms);
 resizeCanvas();
 startButton.focus();
 
