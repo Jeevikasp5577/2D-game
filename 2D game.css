@@ -142,6 +142,23 @@ canvas {
   min-width: 128px;
 }
 
+.energy-card.is-consuming {
+  animation: energy-consumption-pulse 520ms ease-out;
+}
+
+@keyframes energy-consumption-pulse {
+  0%,
+  100% {
+    border-color: rgba(204, 177, 255, 0.2);
+    box-shadow: 0 5px 18px rgba(0, 0, 0, 0.18);
+  }
+
+  40% {
+    border-color: rgba(255, 226, 151, 0.95);
+    box-shadow: 0 0 22px rgba(255, 197, 107, 0.5);
+  }
+}
+
 .hud-heading {
   display: flex;
   align-items: center;
@@ -329,6 +346,32 @@ canvas {
   margin: 0;
 }
 
+.sound-toggle {
+  padding: 5px 8px;
+  border: 1px solid rgba(204, 177, 255, 0.34);
+  border-radius: 999px;
+  background: rgba(33, 25, 55, 0.88);
+  color: #d7c6f3;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.sound-toggle:hover,
+.sound-toggle:focus-visible {
+  border-color: #d4a0ff;
+  background: rgba(87, 58, 124, 0.85);
+  color: #fff;
+}
+
+.sound-toggle:focus-visible {
+  outline: 2px solid #9deaff;
+  outline-offset: 2px;
+}
+
 .footer-orb {
   width: 5px;
   height: 5px;
@@ -422,11 +465,20 @@ canvas {
   .game-footer {
     margin-top: 13px;
     font-size: 9px;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  .sound-toggle {
+    padding: 4px 6px;
+    font-size: 8px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .energy-fill {
+  .energy-fill,
+  .energy-card.is-consuming,
+  .sound-toggle {
     animation: none;
     transition: none;
   }

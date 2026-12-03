@@ -11,6 +11,8 @@ const bestScoreValue = document.getElementById("best-score");
 const bridgeCountValue = document.getElementById("bridge-count");
 const gameStateLabel = document.getElementById("game-state-label");
 const gameStateIndicator = document.getElementById("game-state-indicator");
+const energyCard = document.querySelector(".energy-card");
+const soundToggle = document.getElementById("sound-toggle");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
@@ -24,6 +26,25 @@ const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
 const bridgeLifetime = 24;
 const bridgeFadeDuration = 3;
+const soundEffects = {
+  jump: [
+    { startFrequency: 390, endFrequency: 650, duration: 0.12, peakGain: 0.07 }
+  ],
+  bridge: [
+    { startFrequency: 330, endFrequency: 520, duration: 0.2, peakGain: 0.07 },
+    { startFrequency: 520, endFrequency: 780, duration: 0.24, delay: 0.07, peakGain: 0.065 }
+  ],
+  expire: [
+    { startFrequency: 560, endFrequency: 250, duration: 0.2, peakGain: 0.055 }
+  ],
+  win: [
+    { startFrequency: 440, endFrequency: 590, duration: 0.2, peakGain: 0.07 },
+    { startFrequency: 590, endFrequency: 880, duration: 0.3, delay: 0.1, peakGain: 0.07 }
+  ],
+  lose: [
+    { startFrequency: 320, endFrequency: 130, duration: 0.36, peakGain: 0.07 }
+  ]
+};
 let spellEnergy = 100;
 let health = maxHealth;
 let messageTimeoutId = null;
@@ -35,6 +56,9 @@ let bestScore = 0;
 let bridgesCreated = 0;
 let gameStarted = false;
 let gameState = "";
+let soundEnabled = true;
+let audioContext = null;
+let audioMasterGain = null;
 let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
@@ -68,6 +92,7 @@ const islandPlatforms = [
 const visitedIslands = new Set([startingIsland]);
 const platforms = islandPlatforms.slice();
 const bridges = [];
+const effectParticles = [];
 const maximumBridgeGap = 520;
 const maximumBridgeHeightDifference = 100;
 const maximumBridgeSlope = 0.75;
@@ -84,6 +109,13 @@ function updateEnergyHud() {
     energyMeter.setAttribute("aria-valuenow", displayedEnergy);
   }
   energyFill.style.width = `${(spellEnergy / maxSpellEnergy) * 100}%`;
+}
+
+function triggerEnergyConsumptionEffect() {
+  energyCard.classList.remove("is-consuming");
+  window.requestAnimationFrame(function () {
+    energyCard.classList.add("is-consuming");
+  });
 }
 
 function updateHealthHud() {
@@ -136,6 +168,85 @@ function updateGameStateHud() {
     ? "GAME OVER"
     : nextState.toUpperCase();
   gameStateIndicator.parentElement.dataset.state = nextState;
+}
+
+function updateSoundToggle() {
+  soundToggle.textContent = soundEnabled ? "SOUND ON" : "SOUND OFF";
+  soundToggle.setAttribute("aria-pressed", String(!soundEnabled));
+  soundToggle.setAttribute(
+    "aria-label",
+    soundEnabled ? "Mute sound effects" : "Unmute sound effects"
+  );
+}
+
+function getAudioContext() {
+  const AudioContextConstructor = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextConstructor) {
+    console.error("Web Audio API is unavailable; sound effects were disabled.");
+    soundEnabled = false;
+    updateSoundToggle();
+    return null;
+  }
+
+  if (!audioContext) {
+    audioContext = new AudioContextConstructor();
+    audioMasterGain = audioContext.createGain();
+    audioMasterGain.gain.value = soundEnabled ? 0.32 : 0;
+    audioMasterGain.connect(audioContext.destination);
+  }
+
+  if (audioContext.state === "suspended") {
+    audioContext.resume().catch(function (error) {
+      console.error("Unable to resume the sound effects audio context.", error);
+    });
+  }
+
+  return audioContext;
+}
+
+function playSoundEffect(name) {
+  if (!soundEnabled) {
+    return;
+  }
+
+  const notes = soundEffects[name];
+  if (!notes) {
+    return;
+  }
+
+  try {
+    const audio = getAudioContext();
+    if (!audio) {
+      return;
+    }
+
+    const startTime = audio.currentTime;
+    for (const note of notes) {
+      const noteStart = startTime + (note.delay || 0);
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = "sine";
+      oscillator.frequency.setValueAtTime(note.startFrequency, noteStart);
+      oscillator.frequency.exponentialRampToValueAtTime(
+        note.endFrequency,
+        noteStart + note.duration
+      );
+      gain.gain.setValueAtTime(0.0001, noteStart);
+      gain.gain.exponentialRampToValueAtTime(note.peakGain, noteStart + 0.015);
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        noteStart + note.duration
+      );
+      oscillator.connect(gain);
+      gain.connect(audioMasterGain);
+      oscillator.start(noteStart);
+      oscillator.stop(noteStart + note.duration + 0.01);
+    }
+  } catch (error) {
+    console.error("Unable to play a sound effect.", error);
+    soundEnabled = false;
+    updateSoundToggle();
+  }
 }
 
 function startGame() {
@@ -194,6 +305,8 @@ function awardReachedIsland() {
   score += pointsPerIsland;
   if (reachedIsland === finalIsland) {
     score += finalIslandBonus;
+    playSoundEffect("win");
+    showGameMessage("The final isle is yours!");
   }
 
   if (score > bestScore) {
@@ -216,6 +329,7 @@ function handlePlayerFall() {
   if (health === 0) {
     gameOver = true;
     updateGameStateHud();
+    playSoundEffect("lose");
     if (messageTimeoutId !== null) {
       window.clearTimeout(messageTimeoutId);
       messageTimeoutId = null;
@@ -320,6 +434,24 @@ const particles = Array.from({ length: 42 }, (_, index) => ({
   phase: index * 0.73,
   color: index % 3 === 0 ? "#ffc6ec" : index % 3 === 1 ? "#9deaff" : "#d6b3ff"
 }));
+
+function createBridgeParticles(bridge) {
+  for (let index = 0; index < 24; index += 1) {
+    const progress = (index + 0.5) / 24;
+    const angle = index * 2.399963;
+    const speed = 20 + (index % 5) * 7;
+    effectParticles.push({
+      x: bridge.startX + (bridge.endX - bridge.startX) * progress,
+      y: bridge.startY + (bridge.endY - bridge.startY) * progress - 8,
+      velocityX: Math.cos(angle) * speed,
+      velocityY: Math.sin(angle) * speed - 10,
+      createdAt: gameTime,
+      duration: 0.65 + (index % 4) * 0.08,
+      size: 1.5 + (index % 3),
+      color: index % 2 === 0 ? "#a5f4ff" : "#ffd5ff"
+    });
+  }
+}
 
 function drawBackground(time) {
   const sky = context.createLinearGradient(0, 0, 0, sceneHeight);
@@ -888,6 +1020,7 @@ function removeExpiredBridges(time) {
       }
     }
     bridges.splice(bridgeIndex, 1);
+    playSoundEffect("expire");
     removedBridge = true;
   }
 
@@ -964,10 +1097,13 @@ function createMagicalBridge() {
 
   platforms.push(...bridge.platforms);
   bridges.push(bridge);
+  createBridgeParticles(bridge);
   bridgesCreated += 1;
   updateBridgeHud();
   spellEnergy -= energyCost;
   updateEnergyHud();
+  triggerEnergyConsumptionEffect();
+  playSoundEffect("bridge");
   showGameMessage(`Bridge woven! -${energyCost} energy`);
   return true;
 }
@@ -1159,6 +1295,48 @@ function drawParticles(time) {
   }
 }
 
+function drawEffectParticles(time) {
+  for (let index = effectParticles.length - 1; index >= 0; index -= 1) {
+    const particle = effectParticles[index];
+    const age = time - particle.createdAt;
+    if (age >= particle.duration) {
+      effectParticles.splice(index, 1);
+      continue;
+    }
+
+    const progress = age / particle.duration;
+    context.save();
+    context.globalAlpha = 1 - progress;
+    context.fillStyle = particle.color;
+    context.shadowColor = particle.color;
+    context.shadowBlur = 12;
+    context.beginPath();
+    context.arc(
+      particle.x + particle.velocityX * age,
+      particle.y + particle.velocityY * age,
+      particle.size * (1 - progress * 0.45),
+      0,
+      Math.PI * 2
+    );
+    context.fill();
+    context.restore();
+  }
+}
+
+function drawPlayerSparkles(time) {
+  for (let index = 0; index < 3; index += 1) {
+    const angle = prefersReducedMotion
+      ? index * Math.PI * 2 / 3
+      : time * 1.8 + index * Math.PI * 2 / 3;
+    const x = player.x + Math.cos(angle) * 42;
+    const y = player.y - player.height * 0.55 + Math.sin(angle) * 34;
+    const twinkle = prefersReducedMotion
+      ? 0.65
+      : 0.35 + (Math.sin(time * 5 + index) + 1) * 0.25;
+    drawBridgeSparkle(x, y, 2 + twinkle, twinkle);
+  }
+}
+
 function drawScene(time = 0, effectTime = time) {
   context.clearRect(0, 0, sceneWidth, sceneHeight);
   drawBackground(time);
@@ -1191,6 +1369,8 @@ function drawScene(time = 0, effectTime = time) {
   drawTree(393, 293, 0.37);
   drawTree(628, 328, 0.4);
   drawPlayer(time);
+  drawPlayerSparkles(time);
+  drawEffectParticles(effectTime);
   drawParticles(time);
 }
 
@@ -1300,6 +1480,7 @@ window.addEventListener("keydown", function (event) {
     if (!event.repeat && player.grounded) {
       player.velocityY = -player.jumpSpeed;
       player.grounded = false;
+      playSoundEffect("jump");
     }
 
     requestGameFrame();
@@ -1339,6 +1520,17 @@ document.addEventListener("visibilitychange", function () {
   }
 });
 
+soundToggle.addEventListener("click", function () {
+  soundEnabled = !soundEnabled;
+  updateSoundToggle();
+
+  if (audioContext && audioMasterGain) {
+    const now = audioContext.currentTime;
+    audioMasterGain.gain.cancelScheduledValues(now);
+    audioMasterGain.gain.setTargetAtTime(soundEnabled ? 0.32 : 0, now, 0.015);
+  }
+});
+
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
 updateHealthHud();
@@ -1346,6 +1538,7 @@ loadBestScore();
 updateScoreHud();
 updateBridgeHud();
 updateGameStateHud();
+updateSoundToggle();
 resizeCanvas();
 
 if (!prefersReducedMotion) {
