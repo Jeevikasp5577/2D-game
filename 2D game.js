@@ -159,15 +159,16 @@ function updateBridgeHud() {
 }
 
 function updateGameStateHud() {
-  const nextState = gameOver
-    ? "game-over"
-    : !gameStarted
-      ? "ready"
-      : gamePaused
-      ? "paused"
-      : respawnTimeRemaining > 0
-        ? "respawning"
-        : "playing";
+  let nextState = "playing";
+  if (gameOver) {
+    nextState = "game-over";
+  } else if (!gameStarted) {
+    nextState = "ready";
+  } else if (gamePaused) {
+    nextState = "paused";
+  } else if (respawnTimeRemaining > 0) {
+    nextState = "respawning";
+  }
 
   if (nextState === gameState) {
     return;
@@ -268,6 +269,8 @@ function startGame() {
   startScreen.classList.add("is-hidden");
   startScreen.setAttribute("aria-hidden", "true");
   startScreen.setAttribute("inert", "");
+  document.querySelector(".game-shell").removeAttribute("inert");
+  canvas.focus({ preventScroll: true });
   gamePaused = document.hidden || !document.hasFocus();
   updateGameStateHud();
   if (!gamePaused && !prefersReducedMotion) {
