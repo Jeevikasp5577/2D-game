@@ -109,6 +109,7 @@ const islandPlatforms = [
 ];
 const visitedIslands = new Set([startingIsland]);
 const platforms = islandPlatforms.slice();
+const platformBoundsCache = new WeakMap();
 const bridges = [];
 const effectParticles = [];
 const maximumBridgeGap = 520;
@@ -387,7 +388,7 @@ function restartGame() {
   gamePaused = document.hidden || !document.hasFocus();
 
   energyCard.classList.remove("is-consuming");
-  gameMessage.classList.remove("is-visible", "is-game-over");
+  gameMessage.classList.remove("is-visible");
   gameMessage.textContent = "";
   pauseOverlay.classList.remove("is-visible");
   pauseOverlay.setAttribute("aria-hidden", "true");
@@ -491,7 +492,7 @@ function finishGame(outcome) {
     messageTimeoutId = null;
   }
 
-  gameMessage.classList.remove("is-visible", "is-game-over");
+  gameMessage.classList.remove("is-visible");
   gameMessage.textContent = "";
   pauseOverlay.classList.remove("is-visible");
   pauseOverlay.setAttribute("aria-hidden", "true");
@@ -1098,12 +1099,19 @@ function getPlayerBounds(x = player.x, y = player.y) {
 }
 
 function getPlatformBounds(platform) {
-  return {
+  let bounds = platformBoundsCache.get(platform);
+  if (bounds) {
+    return bounds;
+  }
+
+  bounds = {
     left: platform.x,
     right: platform.x + platform.width,
     top: platform.y,
     bottom: platform.y + platform.height
   };
+  platformBoundsCache.set(platform, bounds);
+  return bounds;
 }
 
 function rectanglesOverlap(first, second) {
