@@ -8,6 +8,34 @@
   <link rel="stylesheet" href="2D game.css">
 </head>
 <body>
+  <section id="start-screen" class="start-screen" role="dialog" aria-modal="true" aria-labelledby="start-title">
+    <div class="start-card">
+      <p class="start-eyebrow">A little world of wonder</p>
+      <h1 id="start-title" class="start-title">MAGICAL <span>BRIDGE</span></h1>
+      <p class="start-intro">Weave a path through the Starfall Isles and find your way home.</p>
+      <button id="start-game" class="start-button" type="button">START GAME</button>
+
+      <section class="instructions" aria-labelledby="instructions-title">
+        <h2 id="instructions-title">HOW TO PLAY</h2>
+        <div class="controls-grid">
+          <div class="control-item">
+            <span class="control-action">Move</span>
+            <span class="control-keys"><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd></span>
+          </div>
+          <div class="control-item">
+            <span class="control-action">Jump</span>
+            <span class="control-keys"><kbd>SPACE</kbd> or <kbd>↑</kbd></span>
+          </div>
+          <div class="control-item">
+            <span class="control-action">Weave a bridge</span>
+            <span class="control-keys"><kbd>E</kbd></span>
+          </div>
+          <p class="energy-tip">Bridges use limited spell energy. Energy regenerates over time, so choose your crossings wisely.</p>
+        </div>
+      </section>
+    </div>
+  </section>
+
   <main class="game-shell">
     <header class="game-header">
       <div class="title-group">

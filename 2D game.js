@@ -13,6 +13,8 @@ const gameStateLabel = document.getElementById("game-state-label");
 const gameStateIndicator = document.getElementById("game-state-indicator");
 const energyCard = document.querySelector(".energy-card");
 const soundToggle = document.getElementById("sound-toggle");
+const startScreen = document.getElementById("start-screen");
+const startButton = document.getElementById("start-game");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
@@ -159,13 +161,13 @@ function updateBridgeHud() {
 function updateGameStateHud() {
   const nextState = gameOver
     ? "game-over"
-    : gamePaused
+    : !gameStarted
+      ? "ready"
+      : gamePaused
       ? "paused"
       : respawnTimeRemaining > 0
         ? "respawning"
-        : gameStarted
-          ? "playing"
-          : "ready";
+        : "playing";
 
   if (nextState === gameState) {
     return;
@@ -263,7 +265,14 @@ function startGame() {
   }
 
   gameStarted = true;
+  startScreen.classList.add("is-hidden");
+  startScreen.setAttribute("aria-hidden", "true");
+  startScreen.setAttribute("inert", "");
+  gamePaused = document.hidden || !document.hasFocus();
   updateGameStateHud();
+  if (!gamePaused && !prefersReducedMotion) {
+    requestGameFrame();
+  }
 }
 
 function loadBestScore() {
@@ -1400,7 +1409,7 @@ function resizeCanvas() {
 }
 
 function requestGameFrame() {
-  if (!gamePaused && animationFrameId === null) {
+  if (gameStarted && !gamePaused && !gameOver && animationFrameId === null) {
     animationFrameId = window.requestAnimationFrame(animate);
   }
 }
@@ -1422,14 +1431,14 @@ function resumeGameplay() {
   previousTimestamp = 0;
   updateGameStateHud();
 
-  if (!gamePaused) {
+  if (!gamePaused && gameStarted) {
     requestGameFrame();
   }
 }
 
 function animate(timestamp) {
   animationFrameId = null;
-  if (gamePaused) {
+  if (gamePaused || !gameStarted) {
     previousTimestamp = 0;
     return;
   }
@@ -1467,7 +1476,7 @@ function animate(timestamp) {
 }
 
 window.addEventListener("keydown", function (event) {
-  if (gamePaused || gameOver) {
+  if (!gameStarted || gamePaused || gameOver) {
     return;
   }
 
@@ -1479,7 +1488,6 @@ window.addEventListener("keydown", function (event) {
 
   if (jumpKeys.has(key) || event.code === "Space") {
     event.preventDefault();
-    startGame();
 
     if (player.grounded && !isPlayerSupported()) {
       player.grounded = false;
@@ -1497,7 +1505,6 @@ window.addEventListener("keydown", function (event) {
 
   if (key === "e") {
     event.preventDefault();
-    startGame();
     if (!event.repeat && createMagicalBridge()) {
       requestGameFrame();
     }
@@ -1509,7 +1516,6 @@ window.addEventListener("keydown", function (event) {
   }
 
   event.preventDefault();
-  startGame();
   pressedKeys.add(key);
   requestGameFrame();
 });
@@ -1543,6 +1549,8 @@ soundToggle.addEventListener("click", function () {
   }
 });
 
+startButton.addEventListener("click", startGame);
+
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
 updateHealthHud();
@@ -1552,7 +1560,8 @@ updateBridgeHud();
 updateGameStateHud();
 updateSoundToggle();
 resizeCanvas();
+startButton.focus();
 
-if (!prefersReducedMotion) {
+if (gameStarted && !gamePaused && !prefersReducedMotion) {
   requestGameFrame();
 }
