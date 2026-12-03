@@ -4,22 +4,30 @@ const energyValue = document.getElementById("energy-value");
 const energyFill = document.querySelector(".energy-fill");
 const energyMeter = document.querySelector(".meter");
 const gameMessage = document.getElementById("game-message");
+const healthHearts = document.getElementById("health-hearts");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
+const startingPosition = { x: 183, y: 426 };
+const maxHealth = 3;
+const respawnDuration = 1.1;
 const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
 const bridgeLifetime = 24;
 const bridgeFadeDuration = 3;
 let spellEnergy = 100;
+let health = maxHealth;
 let messageTimeoutId = null;
+let respawnTimeRemaining = 0;
+let fallHandled = false;
+let gameOver = false;
 let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
 ).matches;
 const player = {
-  x: 183,
-  y: 426,
+  x: startingPosition.x,
+  y: startingPosition.y,
   width: 72,
   height: 96,
   collisionWidth: 44,
@@ -59,6 +67,43 @@ function updateEnergyHud() {
     energyMeter.setAttribute("aria-valuenow", displayedEnergy);
   }
   energyFill.style.width = `${(spellEnergy / maxSpellEnergy) * 100}%`;
+}
+
+function updateHealthHud() {
+  const hearts = healthHearts.querySelectorAll("span");
+  hearts.forEach(function (heart, index) {
+    heart.classList.toggle("is-depleted", index >= health);
+  });
+  healthHearts.setAttribute("aria-label", `${health} of ${maxHealth} health`);
+}
+
+function handlePlayerFall() {
+  if (fallHandled || gameOver) {
+    return;
+  }
+
+  fallHandled = true;
+  health = Math.max(0, health - 1);
+  updateHealthHud();
+  pressedKeys.clear();
+
+  if (health === 0) {
+    gameOver = true;
+    if (messageTimeoutId !== null) {
+      window.clearTimeout(messageTimeoutId);
+      messageTimeoutId = null;
+    }
+    gameMessage.textContent = "GAME OVER";
+    gameMessage.classList.add("is-game-over", "is-visible");
+    return;
+  }
+
+  player.x = startingPosition.x;
+  player.y = startingPosition.y;
+  player.velocityY = 0;
+  player.grounded = true;
+  respawnTimeRemaining = respawnDuration;
+  showGameMessage("A heart was lost — returning to the starting isle");
 }
 
 function regenerateSpellEnergy(deltaTime) {
@@ -565,12 +610,20 @@ function drawFallbackWizard() {
 
 function drawPlayer(time) {
   const x = Math.max(player.width / 2, Math.min(sceneWidth - player.width / 2, player.x));
-  const groundY = Math.max(player.height, Math.min(sceneHeight - 2, player.y));
+  const groundY = player.y;
   const bob = player.grounded ? Math.sin(time * 2.2) * 2 : 0;
   const left = x - player.width / 2;
   const top = groundY - player.height + bob;
+  const respawnProgress = respawnTimeRemaining > 0
+    ? 1 - respawnTimeRemaining / respawnDuration
+    : 1;
+  const respawnScale = 0.88 + 0.12 * respawnProgress;
 
   context.save();
+  context.globalAlpha = respawnProgress;
+  context.translate(x, groundY + bob);
+  context.scale(respawnScale, respawnScale);
+  context.translate(-x, -(groundY + bob));
   context.shadowColor = "rgba(196, 146, 255, 0.9)";
   context.shadowBlur = 16;
 
@@ -790,6 +843,18 @@ function createMagicalBridge() {
 }
 
 function updatePlayer(deltaTime) {
+  if (gameOver) {
+    return;
+  }
+
+  if (respawnTimeRemaining > 0) {
+    respawnTimeRemaining = Math.max(0, respawnTimeRemaining - deltaTime);
+    if (respawnTimeRemaining === 0) {
+      fallHandled = false;
+    }
+    return;
+  }
+
   const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
   const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
   const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
@@ -936,11 +1001,10 @@ function updatePlayer(deltaTime) {
       }
     }
 
-    if (!player.grounded && player.y >= sceneHeight - 2) {
-      player.y = sceneHeight - 2;
-      player.velocityY = 0;
-      player.grounded = true;
-    }
+  }
+
+  if (player.y - player.collisionHeight > sceneHeight) {
+    handlePlayerFall();
   }
 }
 
@@ -1062,12 +1126,16 @@ function animate(timestamp) {
   });
 
   if (
+    !gameOver &&
     !prefersReducedMotion ||
-    pressedKeys.size > 0 ||
-    !player.grounded ||
-    spellEnergy < maxSpellEnergy ||
-    bridges.length > 0 ||
-    bridgeEffectActive
+    (!gameOver && (
+      pressedKeys.size > 0 ||
+      !player.grounded ||
+      spellEnergy < maxSpellEnergy ||
+      bridges.length > 0 ||
+      bridgeEffectActive ||
+      respawnTimeRemaining > 0
+    ))
   ) {
     requestGameFrame();
   } else {
@@ -1076,7 +1144,7 @@ function animate(timestamp) {
 }
 
 window.addEventListener("keydown", function (event) {
-  if (gamePaused) {
+  if (gamePaused || gameOver) {
     return;
   }
 
@@ -1135,6 +1203,7 @@ document.addEventListener("visibilitychange", function () {
 
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
+updateHealthHud();
 resizeCanvas();
 
 if (!prefersReducedMotion) {

@@ -220,6 +220,18 @@ canvas {
   color: #ffb1d9;
 }
 
+.hearts .is-depleted {
+  color: #756779;
+  opacity: 0.55;
+}
+
+.game-message.is-game-over {
+  border-color: rgba(255, 145, 200, 0.7);
+  box-shadow: 0 0 30px rgba(255, 86, 157, 0.3);
+  color: #ffd9e9;
+  font-size: clamp(14px, 2vw, 20px);
+}
+
 .game-message {
   position: absolute;
   z-index: 2;
