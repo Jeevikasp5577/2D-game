@@ -15,6 +15,10 @@ const energyCard = document.querySelector(".energy-card");
 const soundToggle = document.getElementById("sound-toggle");
 const startScreen = document.getElementById("start-screen");
 const startButton = document.getElementById("start-game");
+const levelSelectScreen = document.getElementById("level-select-screen");
+const levelPlayButtons = document.querySelectorAll("[data-level-play]");
+const backToTitleButton = document.getElementById("back-to-title");
+const levelLabel = document.getElementById("level-label");
 const touchControlButtons = document.querySelectorAll("[data-touch-action]");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume-game");
@@ -25,6 +29,7 @@ const resultTitle = document.getElementById("result-title");
 const resultDescription = document.getElementById("result-description");
 const resultScoreValue = document.getElementById("result-score");
 const resultBestScoreValue = document.getElementById("result-best-score");
+const nextLevelButton = document.getElementById("next-level");
 const resultRestartButton = document.getElementById("result-restart");
 const mainMenuButton = document.getElementById("main-menu");
 
@@ -34,12 +39,29 @@ const startingPosition = { x: 183, y: 426 };
 const maxHealth = 3;
 const respawnDuration = 1.1;
 const bestScoreStorageKey = "magicalBridgeBestScore";
+const unlockedLevelStorageKey = "magicalBridgeUnlockedLevel";
 const pointsPerIsland = 100;
 const finalIslandBonus = 500;
 const maxSpellEnergy = 100;
 const spellEnergyRegenerationRate = 6;
-const bridgeLifetime = 24;
 const bridgeFadeDuration = 3;
+const levelDefinitions = [
+  {
+    number: 1,
+    title: "Magical Bridge Training",
+    bridgeLifetime: 24
+  },
+  {
+    number: 2,
+    title: "Shifting Islands",
+    bridgeLifetime: 24
+  },
+  {
+    number: 3,
+    title: "Disappearing Bridges",
+    bridgeLifetime: 10
+  }
+];
 const soundEffects = {
   jump: [
     { startFrequency: 390, endFrequency: 650, duration: 0.12, peakGain: 0.07 }
@@ -67,6 +89,8 @@ let respawnTimeRemaining = 0;
 let fallHandled = false;
 let gameOver = false;
 let gameWon = false;
+let currentLevel = 1;
+let highestUnlockedLevel = 1;
 let score = 0;
 let bestScore = 0;
 let bridgesCreated = 0;
@@ -107,8 +131,16 @@ const islandPlatforms = [
   finalIsland,
   startingIsland
 ];
+const shiftingIslands = [
+  { platform: islandPlatforms[0], baseY: islandPlatforms[0].y, amplitude: 13, phase: 0.4 },
+  { platform: islandPlatforms[1], baseY: islandPlatforms[1].y, amplitude: 16, phase: 2.1 },
+  { platform: islandPlatforms[2], baseY: islandPlatforms[2].y, amplitude: 12, phase: 3.5 },
+  { platform: islandPlatforms[3], baseY: islandPlatforms[3].y, amplitude: 15, phase: 5.2 }
+];
+const islandTopColors = ["#75648c", "#6b6589", "#66788a", "#63778a", "#65507f", "#63517f"];
 const visitedIslands = new Set([startingIsland]);
 const platforms = islandPlatforms.slice();
+// Level-two motion invalidates cached bounds whenever it changes platform geometry.
 const platformBoundsCache = new WeakMap();
 const bridges = [];
 const effectParticles = [];
@@ -172,6 +204,30 @@ function updateBridgeHud() {
     "aria-label",
     `${bridgesCreated} bridges created`
   );
+}
+
+function updateLevelLabel() {
+  const level = levelDefinitions[currentLevel - 1];
+  levelLabel.textContent = `LEVEL ${level.number} · ${level.title.toUpperCase()}`;
+}
+
+function updateLevelCards() {
+  levelPlayButtons.forEach(function (button) {
+    const levelNumber = Number(button.dataset.levelPlay);
+    const unlocked = levelNumber <= highestUnlockedLevel;
+    const level = levelDefinitions[levelNumber - 1];
+    const card = button.closest("[data-level-card]");
+    const status = card.querySelector(".level-unlock-status");
+
+    card.classList.toggle("is-locked", !unlocked);
+    status.textContent = unlocked ? "UNLOCKED" : "LOCKED";
+    button.disabled = !unlocked;
+    button.textContent = unlocked ? "PLAY" : "LOCKED";
+    button.setAttribute(
+      "aria-label",
+      unlocked ? `Play level ${levelNumber}: ${level.title}` : `${level.title} is locked`
+    );
+  });
 }
 
 function isTouchActionActive(action) {
@@ -295,22 +351,50 @@ function playSoundEffect(name) {
   }
 }
 
-function startGame() {
+function openLevelSelect() {
   if (gameStarted) {
     return;
   }
 
-  gameStarted = true;
   startScreen.classList.add("is-hidden");
   startScreen.setAttribute("aria-hidden", "true");
   startScreen.setAttribute("inert", "");
-  document.querySelector(".game-shell").removeAttribute("inert");
-  canvas.focus({ preventScroll: true });
-  gamePaused = document.hidden || !document.hasFocus();
-  updateGameStateHud();
-  if (!gamePaused && !prefersReducedMotion) {
-    requestGameFrame();
+  levelSelectScreen.classList.remove("is-hidden");
+  levelSelectScreen.setAttribute("aria-hidden", "false");
+  levelSelectScreen.removeAttribute("inert");
+  updateLevelCards();
+  levelPlayButtons[0].focus();
+}
+
+function returnToTitle() {
+  levelSelectScreen.classList.add("is-hidden");
+  levelSelectScreen.setAttribute("aria-hidden", "true");
+  levelSelectScreen.setAttribute("inert", "");
+  startScreen.classList.remove("is-hidden");
+  startScreen.setAttribute("aria-hidden", "false");
+  startScreen.removeAttribute("inert");
+  startButton.focus();
+}
+
+function startSelectedLevel(levelNumber) {
+  if (
+    !Number.isInteger(levelNumber) ||
+    levelNumber < 1 ||
+    levelNumber > highestUnlockedLevel
+  ) {
+    return;
   }
+
+  currentLevel = levelNumber;
+  updateLevelLabel();
+  startScreen.classList.add("is-hidden");
+  startScreen.setAttribute("aria-hidden", "true");
+  startScreen.setAttribute("inert", "");
+  levelSelectScreen.classList.add("is-hidden");
+  levelSelectScreen.setAttribute("aria-hidden", "true");
+  levelSelectScreen.setAttribute("inert", "");
+  document.querySelector(".game-shell").removeAttribute("inert");
+  restartGame();
 }
 
 function pauseGame() {
@@ -362,6 +446,7 @@ function restartGame() {
   }
 
   bridges.length = 0;
+  resetShiftingIslands();
   platforms.length = 0;
   platforms.push(...islandPlatforms);
   effectParticles.length = 0;
@@ -390,6 +475,7 @@ function restartGame() {
   energyCard.classList.remove("is-consuming");
   gameMessage.classList.remove("is-visible");
   gameMessage.textContent = "";
+  nextLevelButton.hidden = true;
   pauseOverlay.classList.remove("is-visible");
   pauseOverlay.setAttribute("aria-hidden", "true");
   pauseOverlay.setAttribute("inert", "");
@@ -397,6 +483,7 @@ function restartGame() {
   resultOverlay.setAttribute("aria-hidden", "true");
   resultOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").removeAttribute("inert");
+  updateLevelLabel();
   updateEnergyHud();
   updateHealthHud();
   updateScoreHud();
@@ -432,6 +519,45 @@ function saveBestScore() {
   } catch (error) {
     console.error("Unable to save the best score to local storage.", error);
   }
+}
+
+function loadUnlockedLevel() {
+  try {
+    const storedLevel = window.localStorage.getItem(unlockedLevelStorageKey);
+    const parsedLevel = Number(storedLevel);
+    if (
+      storedLevel !== null &&
+      Number.isSafeInteger(parsedLevel) &&
+      parsedLevel >= 1 &&
+      parsedLevel <= levelDefinitions.length
+    ) {
+      highestUnlockedLevel = parsedLevel;
+    }
+  } catch (error) {
+    console.error("Unable to load unlocked levels from local storage.", error);
+  }
+}
+
+function saveUnlockedLevel() {
+  try {
+    window.localStorage.setItem(
+      unlockedLevelStorageKey,
+      String(highestUnlockedLevel)
+    );
+  } catch (error) {
+    console.error("Unable to save unlocked levels to local storage.", error);
+  }
+}
+
+function unlockFollowingLevel() {
+  if (
+    currentLevel < levelDefinitions.length &&
+    highestUnlockedLevel < currentLevel + 1
+  ) {
+    highestUnlockedLevel = currentLevel + 1;
+    saveUnlockedLevel();
+  }
+  updateLevelCards();
 }
 
 function awardReachedIsland() {
@@ -501,9 +627,23 @@ function finishGame(outcome) {
 
   resultCard.dataset.outcome = gameWon ? "victory" : "game-over";
   resultTitle.textContent = gameWon ? "VICTORY!" : "GAME OVER";
-  resultDescription.textContent = gameWon
-    ? "You reached the final island and brought light to the Starfall Isles."
-    : "Your journey ends here. The Starfall Isles await another attempt.";
+  if (gameWon) {
+    unlockFollowingLevel();
+    const nextLevel = levelDefinitions[currentLevel];
+    nextLevelButton.hidden = !nextLevel;
+    if (nextLevel) {
+      nextLevelButton.textContent = `PLAY LEVEL ${nextLevel.number}`;
+      resultDescription.textContent =
+        `You completed ${levelDefinitions[currentLevel - 1].title}. ${nextLevel.title} is now unlocked.`;
+    } else {
+      resultDescription.textContent =
+        "You completed every challenge and brought light to the Starfall Isles.";
+    }
+  } else {
+    nextLevelButton.hidden = true;
+    resultDescription.textContent =
+      "Your journey ends here. The Starfall Isles await another attempt.";
+  }
   resultScoreValue.textContent = formatScore(score);
   resultBestScoreValue.textContent = formatScore(bestScore);
   resultOverlay.classList.add("is-visible");
@@ -1278,7 +1418,7 @@ function createMagicalBridge() {
     endX: rightIsland.x,
     endY: rightIsland.y,
     createdAt: gameTime,
-    expiresAt: gameTime + bridgeLifetime,
+    expiresAt: gameTime + levelDefinitions[currentLevel - 1].bridgeLifetime,
     platforms: []
   };
 
@@ -1304,6 +1444,42 @@ function createMagicalBridge() {
   playSoundEffect("bridge");
   showGameMessage(`Bridge woven! -${energyCost} energy`);
   return true;
+}
+
+function resetShiftingIslands() {
+  for (const motion of shiftingIslands) {
+    motion.platform.y = motion.baseY;
+    platformBoundsCache.delete(motion.platform);
+  }
+}
+
+function updateLevelMechanics() {
+  if (currentLevel !== 2) {
+    return;
+  }
+
+  for (const motion of shiftingIslands) {
+    const nextY = motion.baseY + Math.sin(gameTime * 0.8 + motion.phase) * motion.amplitude;
+    if (motion.platform.y !== nextY) {
+      motion.platform.y = nextY;
+      platformBoundsCache.delete(motion.platform);
+    }
+  }
+
+  for (const bridge of bridges) {
+    bridge.startY = bridge.leftIsland.y;
+    bridge.endY = bridge.rightIsland.y;
+    const segmentCount = bridge.platforms.length;
+    for (let index = 0; index < segmentCount; index += 1) {
+      const progress = (index + 0.5) / segmentCount;
+      const segment = bridge.platforms[index];
+      const nextY = bridge.startY + (bridge.endY - bridge.startY) * progress;
+      if (segment.y !== nextY) {
+        segment.y = nextY;
+        platformBoundsCache.delete(segment);
+      }
+    }
+  }
 }
 
 function updatePlayer(deltaTime) {
@@ -1550,28 +1726,32 @@ function drawScene(time = 0, effectTime = time) {
   drawCloud(481, 236, 132, 0.16, time, 1.3);
   drawCloud(861, 298, 184, 0.2, time, 1.7);
 
-  drawIsland(45, 326, 115, 48, "#66788a");
-  drawIsland(342, 299, 112, 48, "#6b6589");
-  drawIsland(572, 335, 130, 57, "#63778a");
-  drawIsland(869, 285, 105, 50, "#75648c");
-  drawIsland(-35, 432, 315, 91, "#63517f");
-  drawIsland(759, 404, 295, 88, "#65507f");
+  for (let index = 0; index < islandPlatforms.length; index += 1) {
+    const island = islandPlatforms[index];
+    drawIsland(
+      island.x,
+      island.y + 7,
+      island.width,
+      island.height - 7,
+      islandTopColors[index]
+    );
+  }
 
   for (const bridge of bridges) {
     drawBridge(bridge, time, effectTime);
   }
 
-  drawTree(83, 428, 0.78);
-  drawTree(275, 428, 0.58);
-  drawTree(921, 400, 0.72);
+  drawTree(83, startingIsland.y + 2, 0.78);
+  drawTree(275, startingIsland.y + 2, 0.58);
+  drawTree(finalIsland.x + 162, finalIsland.y + 3, 0.72);
   const mist = context.createLinearGradient(0, 420, 0, sceneHeight);
   mist.addColorStop(0, "rgba(135, 118, 207, 0)");
   mist.addColorStop(1, "rgba(106, 98, 160, 0.18)");
   context.fillStyle = mist;
   context.fillRect(0, 420, sceneWidth, sceneHeight - 420);
 
-  drawTree(393, 293, 0.37);
-  drawTree(628, 328, 0.4);
+  drawTree(islandPlatforms[1].x + 51, islandPlatforms[1].y + 1, 0.37);
+  drawTree(islandPlatforms[3].x + 56, islandPlatforms[3].y, 0.4);
   drawPlayer(time);
   drawPlayerSparkles(time);
   drawEffectParticles(effectTime);
@@ -1637,6 +1817,7 @@ function animate(timestamp) {
   previousTimestamp = timestamp;
   gameTime += deltaTime;
 
+  updateLevelMechanics();
   removeExpiredBridges(gameTime);
   updatePlayer(deltaTime);
   regenerateSpellEnergy(deltaTime);
@@ -1787,9 +1968,20 @@ soundToggle.addEventListener("click", function () {
   }
 });
 
-startButton.addEventListener("click", startGame);
+startButton.addEventListener("click", openLevelSelect);
+backToTitleButton.addEventListener("click", returnToTitle);
+levelPlayButtons.forEach(function (button) {
+  button.addEventListener("click", function () {
+    startSelectedLevel(Number(button.dataset.levelPlay));
+  });
+});
 resumeButton.addEventListener("click", resumeGame);
 restartButton.addEventListener("click", restartGame);
+nextLevelButton.addEventListener("click", function () {
+  if (gameWon) {
+    startSelectedLevel(currentLevel + 1);
+  }
+});
 resultRestartButton.addEventListener("click", restartGame);
 mainMenuButton.addEventListener("click", function () {
   window.location.reload();
@@ -1799,9 +1991,12 @@ window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
 updateHealthHud();
 loadBestScore();
+loadUnlockedLevel();
 updateScoreHud();
 updateBridgeHud();
 updateGameStateHud();
+updateLevelCards();
+updateLevelLabel();
 updateSoundToggle();
 resizeCanvas();
 startButton.focus();

@@ -13,7 +13,7 @@
       <p class="start-eyebrow">A little world of wonder</p>
       <h1 id="start-title" class="start-title">MAGICAL <span>BRIDGE</span></h1>
       <p class="start-intro">Weave a path through the Starfall Isles and find your way home.</p>
-      <button id="start-game" class="start-button" type="button">START GAME</button>
+      <button id="start-game" class="start-button" type="button">CHOOSE LEVEL</button>
 
       <section class="instructions" aria-labelledby="instructions-title">
         <h2 id="instructions-title">HOW TO PLAY</h2>
@@ -33,6 +33,44 @@
           <p class="energy-tip">Bridges use limited spell energy. Energy regenerates over time, so choose your crossings wisely.</p>
         </div>
       </section>
+    </div>
+  </section>
+
+  <section id="level-select-screen" class="start-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="level-select-title" aria-hidden="true" inert>
+    <div class="level-select-card">
+      <p class="start-eyebrow">Choose your adventure</p>
+      <h1 id="level-select-title" class="start-title">SELECT <span>LEVEL</span></h1>
+      <p class="start-intro">Complete each journey to unlock the next challenge.</p>
+      <div class="level-grid">
+        <article class="level-card" data-level-card="1">
+          <div class="level-card-heading">
+            <span class="level-number">LEVEL 01</span>
+            <span class="level-unlock-status">UNLOCKED</span>
+          </div>
+          <h2>Magical Bridge Training</h2>
+          <p>Learn to leap between islands and weave your first enchanted bridges.</p>
+          <button class="start-button level-play-button" type="button" data-level-play="1">PLAY</button>
+        </article>
+        <article class="level-card is-locked" data-level-card="2">
+          <div class="level-card-heading">
+            <span class="level-number">LEVEL 02</span>
+            <span class="level-unlock-status">LOCKED</span>
+          </div>
+          <h2>Shifting Islands</h2>
+          <p>Find your footing as the floating islands drift gently up and down.</p>
+          <button class="start-button level-play-button" type="button" data-level-play="2" disabled>LOCKED</button>
+        </article>
+        <article class="level-card is-locked" data-level-card="3">
+          <div class="level-card-heading">
+            <span class="level-number">LEVEL 03</span>
+            <span class="level-unlock-status">LOCKED</span>
+          </div>
+          <h2>Disappearing Bridges</h2>
+          <p>Cross quickly: magical bridges fade away sooner in this final trial.</p>
+          <button class="start-button level-play-button" type="button" data-level-play="3" disabled>LOCKED</button>
+        </article>
+      </div>
+      <button id="back-to-title" class="restart-button level-back-button" type="button">BACK</button>
     </div>
   </section>
 
@@ -65,6 +103,7 @@
         </div>
       </div>
       <div class="result-actions">
+        <button id="next-level" class="start-button" type="button" hidden>PLAY NEXT LEVEL</button>
         <button id="result-restart" class="start-button" type="button">PLAY AGAIN</button>
         <button id="main-menu" class="restart-button" type="button">MAIN MENU</button>
       </div>
@@ -74,7 +113,7 @@
   <main class="game-shell" inert>
     <header class="game-header">
       <div class="title-group">
-        <p class="eyebrow">A little world of wonder</p>
+        <p id="level-label" class="eyebrow">LEVEL 1 · MAGICAL BRIDGE TRAINING</p>
         <h1>MAGICAL <span>BRIDGE</span></h1>
       </div>
       <div class="status-label" id="game-state" role="status" aria-live="polite">
