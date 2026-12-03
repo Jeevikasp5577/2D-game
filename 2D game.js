@@ -15,6 +15,9 @@ const energyCard = document.querySelector(".energy-card");
 const soundToggle = document.getElementById("sound-toggle");
 const startScreen = document.getElementById("start-screen");
 const startButton = document.getElementById("start-game");
+const pauseOverlay = document.getElementById("pause-overlay");
+const resumeButton = document.getElementById("resume-game");
+const restartButton = document.getElementById("restart-game");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
@@ -62,6 +65,7 @@ let gameState = "";
 let soundEnabled = true;
 let audioContext = null;
 let audioMasterGain = null;
+let pauseMenuOpen = false;
 let gamePaused = document.hidden || !document.hasFocus();
 const prefersReducedMotion = window.matchMedia(
   "(prefers-reduced-motion: reduce)"
@@ -274,6 +278,98 @@ function startGame() {
   gamePaused = document.hidden || !document.hasFocus();
   updateGameStateHud();
   if (!gamePaused && !prefersReducedMotion) {
+    requestGameFrame();
+  }
+}
+
+function pauseGame() {
+  if (!gameStarted || gameOver || pauseMenuOpen) {
+    return;
+  }
+
+  pauseMenuOpen = true;
+  pauseOverlay.classList.add("is-visible");
+  pauseOverlay.setAttribute("aria-hidden", "false");
+  pauseOverlay.removeAttribute("inert");
+  document.querySelector(".game-shell").setAttribute("inert", "");
+  pauseGameplay();
+  resumeButton.focus();
+}
+
+function resumeGame() {
+  if (!pauseMenuOpen) {
+    return;
+  }
+
+  pauseMenuOpen = false;
+  pauseOverlay.classList.remove("is-visible");
+  pauseOverlay.setAttribute("aria-hidden", "true");
+  pauseOverlay.setAttribute("inert", "");
+  document.querySelector(".game-shell").removeAttribute("inert");
+  gamePaused = document.hidden || !document.hasFocus();
+  previousTimestamp = 0;
+  updateGameStateHud();
+
+  if (!gamePaused) {
+    canvas.focus({ preventScroll: true });
+    requestGameFrame();
+  }
+}
+
+function restartGame() {
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  if (messageTimeoutId !== null) {
+    window.clearTimeout(messageTimeoutId);
+    messageTimeoutId = null;
+  }
+  if (energyEffectTimeoutId !== null) {
+    window.clearTimeout(energyEffectTimeoutId);
+    energyEffectTimeoutId = null;
+  }
+
+  bridges.length = 0;
+  platforms.length = 0;
+  platforms.push(...islandPlatforms);
+  effectParticles.length = 0;
+  visitedIslands.clear();
+  visitedIslands.add(startingIsland);
+  pressedKeys.clear();
+  spellEnergy = maxSpellEnergy;
+  health = maxHealth;
+  score = 0;
+  bridgesCreated = 0;
+  player.x = startingPosition.x;
+  player.y = startingPosition.y;
+  player.velocityY = 0;
+  player.grounded = true;
+  respawnTimeRemaining = 0;
+  fallHandled = false;
+  gameOver = false;
+  gameStarted = true;
+  gameTime = 0;
+  previousTimestamp = 0;
+  pauseMenuOpen = false;
+  gamePaused = document.hidden || !document.hasFocus();
+
+  energyCard.classList.remove("is-consuming");
+  gameMessage.classList.remove("is-visible", "is-game-over");
+  gameMessage.textContent = "";
+  pauseOverlay.classList.remove("is-visible");
+  pauseOverlay.setAttribute("aria-hidden", "true");
+  pauseOverlay.setAttribute("inert", "");
+  document.querySelector(".game-shell").removeAttribute("inert");
+  updateEnergyHud();
+  updateHealthHud();
+  updateScoreHud();
+  updateBridgeHud();
+  updateGameStateHud();
+  resizeCanvas();
+
+  if (!gamePaused) {
+    canvas.focus({ preventScroll: true });
     requestGameFrame();
   }
 }
@@ -1430,7 +1526,7 @@ function pauseGameplay() {
 }
 
 function resumeGameplay() {
-  gamePaused = document.hidden || !document.hasFocus();
+  gamePaused = pauseMenuOpen || document.hidden || !document.hasFocus();
   previousTimestamp = 0;
   updateGameStateHud();
 
@@ -1479,13 +1575,25 @@ function animate(timestamp) {
 }
 
 window.addEventListener("keydown", function (event) {
-  if (!gameStarted || gamePaused || gameOver) {
-    return;
-  }
-
   const key = event.key.toLowerCase();
 
   if (event.ctrlKey || event.metaKey || event.altKey) {
+    return;
+  }
+
+  if (key === "p" || key === "escape") {
+    if (!event.repeat && gameStarted && !gameOver) {
+      event.preventDefault();
+      if (pauseMenuOpen) {
+        resumeGame();
+      } else if (!gamePaused) {
+        pauseGame();
+      }
+    }
+    return;
+  }
+
+  if (!gameStarted || gamePaused || gameOver) {
     return;
   }
 
@@ -1553,6 +1661,8 @@ soundToggle.addEventListener("click", function () {
 });
 
 startButton.addEventListener("click", startGame);
+resumeButton.addEventListener("click", resumeGame);
+restartButton.addEventListener("click", restartGame);
 
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();

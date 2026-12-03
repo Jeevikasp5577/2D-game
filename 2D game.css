@@ -59,6 +59,90 @@ body {
   pointer-events: none;
 }
 
+.pause-overlay {
+  position: fixed;
+  z-index: 15;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(8, 7, 20, 0.68);
+  backdrop-filter: blur(7px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms ease, visibility 220ms ease;
+}
+
+.pause-overlay.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.pause-card {
+  width: min(100%, 410px);
+  padding: 32px;
+  border: 1px solid rgba(210, 183, 255, 0.36);
+  border-radius: 16px;
+  background: rgba(17, 14, 37, 0.96);
+  box-shadow: 0 20px 70px rgba(0, 0, 0, 0.55), 0 0 38px rgba(176, 119, 255, 0.2);
+  text-align: center;
+}
+
+.pause-card h2 {
+  margin: 0;
+  color: #eadbff;
+  font-size: 30px;
+  letter-spacing: 0.14em;
+}
+
+.pause-copy {
+  margin: 12px 0 22px;
+  color: #bfb3d2;
+  font-size: 13px;
+}
+
+.pause-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
+.restart-button {
+  min-width: 120px;
+  padding: 11px 20px;
+  border: 1px solid rgba(204, 177, 255, 0.35);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e4d7f4;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.restart-button:hover,
+.restart-button:focus-visible {
+  border-color: #d4a0ff;
+  background: rgba(173, 132, 255, 0.18);
+}
+
+.restart-button:focus-visible {
+  outline: 2px solid #9deaff;
+  outline-offset: 3px;
+}
+
+.pause-hint {
+  margin: 20px 0 0;
+  color: #9286a7;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
 .start-card {
   position: relative;
   width: min(100%, 700px);
@@ -652,6 +736,10 @@ canvas:focus-visible {
 
   .start-card {
     padding: 24px 18px;
+  }
+
+  .pause-card {
+    padding: 26px 18px;
   }
 
   .start-intro {
