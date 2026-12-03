@@ -103,7 +103,7 @@ function handlePlayerFall() {
   player.velocityY = 0;
   player.grounded = true;
   respawnTimeRemaining = respawnDuration;
-  showGameMessage("A heart was lost — returning to the starting isle");
+  showGameMessage("A heart was lost - returning to the starting isle");
 }
 
 function regenerateSpellEnergy(deltaTime) {
@@ -1125,18 +1125,15 @@ function animate(timestamp) {
     return gameTime - bridge.createdAt < 0.8;
   });
 
-  if (
-    !gameOver &&
+  if (!gameOver && (
     !prefersReducedMotion ||
-    (!gameOver && (
       pressedKeys.size > 0 ||
       !player.grounded ||
       spellEnergy < maxSpellEnergy ||
       bridges.length > 0 ||
       bridgeEffectActive ||
       respawnTimeRemaining > 0
-    ))
-  ) {
+  )) {
     requestGameFrame();
   } else {
     previousTimestamp = 0;
