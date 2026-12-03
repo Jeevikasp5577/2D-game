@@ -15,6 +15,7 @@ const energyCard = document.querySelector(".energy-card");
 const soundToggle = document.getElementById("sound-toggle");
 const startScreen = document.getElementById("start-screen");
 const startButton = document.getElementById("start-game");
+const touchControlButtons = document.querySelectorAll("[data-touch-action]");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume-game");
 const restartButton = document.getElementById("restart-game");
@@ -92,6 +93,7 @@ const player = {
   jumpSpeed: 560
 };
 const pressedKeys = new Set();
+const activeTouchPointers = new Map();
 const movementKeys = new Set(["arrowleft", "arrowright", "a", "d"]);
 const jumpKeys = new Set([" ", "arrowup"]);
 const gravity = 1300;
@@ -169,6 +171,23 @@ function updateBridgeHud() {
     "aria-label",
     `${bridgesCreated} bridges created`
   );
+}
+
+function isTouchActionActive(action) {
+  for (const activeAction of activeTouchPointers.values()) {
+    if (activeAction === action) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function hasTouchMovementInput() {
+  return isTouchActionActive("left") || isTouchActionActive("right");
+}
+
+function clearTouchInputs() {
+  activeTouchPointers.clear();
 }
 
 function updateGameStateHud() {
@@ -348,6 +367,7 @@ function restartGame() {
   visitedIslands.clear();
   visitedIslands.add(startingIsland);
   pressedKeys.clear();
+  clearTouchInputs();
   spellEnergy = maxSpellEnergy;
   health = maxHealth;
   score = 0;
@@ -460,6 +480,7 @@ function finishGame(outcome) {
   gamePaused = true;
   pauseMenuOpen = false;
   pressedKeys.clear();
+  clearTouchInputs();
 
   if (animationFrameId !== null) {
     window.cancelAnimationFrame(animationFrameId);
@@ -501,6 +522,7 @@ function handlePlayerFall() {
   health = Math.max(0, health - 1);
   updateHealthHud();
   pressedKeys.clear();
+  clearTouchInputs();
 
   if (health === 0) {
     finishGame("game-over");
@@ -1290,8 +1312,14 @@ function updatePlayer(deltaTime) {
     return;
   }
 
-  const movingLeft = pressedKeys.has("arrowleft") || pressedKeys.has("a");
-  const movingRight = pressedKeys.has("arrowright") || pressedKeys.has("d");
+  const movingLeft =
+    pressedKeys.has("arrowleft") ||
+    pressedKeys.has("a") ||
+    isTouchActionActive("left");
+  const movingRight =
+    pressedKeys.has("arrowright") ||
+    pressedKeys.has("d") ||
+    isTouchActionActive("right");
   const direction = (movingRight ? 1 : 0) - (movingLeft ? 1 : 0);
   const previousBounds = getPlayerBounds();
 
@@ -1569,6 +1597,7 @@ function pauseGameplay() {
   gamePaused = true;
   updateGameStateHud();
   pressedKeys.clear();
+  clearTouchInputs();
   previousTimestamp = 0;
 
   if (animationFrameId !== null) {
@@ -1613,6 +1642,7 @@ function animate(timestamp) {
     (
       !prefersReducedMotion ||
       pressedKeys.size > 0 ||
+      hasTouchMovementInput() ||
       !player.grounded ||
       spellEnergy < maxSpellEnergy ||
       bridges.length > 0 ||
@@ -1625,6 +1655,54 @@ function animate(timestamp) {
     previousTimestamp = 0;
   }
 }
+
+function jumpPlayer(shouldJump = true) {
+  if (player.grounded && !isPlayerSupported()) {
+    player.grounded = false;
+  }
+
+  if (shouldJump && player.grounded) {
+    player.velocityY = -player.jumpSpeed;
+    player.grounded = false;
+    playSoundEffect("jump");
+  }
+
+  requestGameFrame();
+}
+
+function releaseTouchPointer(event) {
+  activeTouchPointers.delete(event.pointerId);
+}
+
+touchControlButtons.forEach(function (button) {
+  button.addEventListener("pointerdown", function (event) {
+    if (
+      event.button !== 0 ||
+      !gameStarted ||
+      gamePaused ||
+      gameOver
+    ) {
+      return;
+    }
+
+    event.preventDefault();
+    const action = button.dataset.touchAction;
+    if (action === "left" || action === "right") {
+      activeTouchPointers.set(event.pointerId, action);
+      requestGameFrame();
+      return;
+    }
+
+    if (action === "jump") {
+      jumpPlayer();
+    } else if (action === "bridge" && createMagicalBridge()) {
+      requestGameFrame();
+    }
+  });
+});
+
+window.addEventListener("pointerup", releaseTouchPointer);
+window.addEventListener("pointercancel", releaseTouchPointer);
 
 window.addEventListener("keydown", function (event) {
   const key = event.key.toLowerCase();
@@ -1651,18 +1729,7 @@ window.addEventListener("keydown", function (event) {
 
   if (jumpKeys.has(key) || event.code === "Space") {
     event.preventDefault();
-
-    if (player.grounded && !isPlayerSupported()) {
-      player.grounded = false;
-    }
-
-    if (!event.repeat && player.grounded) {
-      player.velocityY = -player.jumpSpeed;
-      player.grounded = false;
-      playSoundEffect("jump");
-    }
-
-    requestGameFrame();
+    jumpPlayer(!event.repeat);
     return;
   }
 

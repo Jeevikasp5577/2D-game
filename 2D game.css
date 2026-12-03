@@ -498,7 +498,7 @@ h1 span {
   width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 0;
-  border: 1px solid rgba(193, 153, 255, 0.3);
+  border: 0;
   border-radius: 12px;
   background: #17142a;
   box-shadow:
@@ -744,6 +744,48 @@ canvas:focus-visible {
   margin: 0;
 }
 
+.touch-controls {
+  display: none;
+  align-items: center;
+  gap: 5px;
+}
+
+.touch-control {
+  display: inline-flex;
+  min-width: 42px;
+  min-height: 44px;
+  align-items: center;
+  justify-content: center;
+  padding: 7px;
+  border: 1px solid rgba(204, 177, 255, 0.4);
+  border-radius: 9px;
+  background: rgba(33, 25, 55, 0.94);
+  color: #e8d8ff;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-control:active {
+  border-color: #9deaff;
+  background: rgba(106, 76, 148, 0.95);
+  box-shadow: 0 0 14px rgba(157, 234, 255, 0.3);
+}
+
+.touch-action-button {
+  min-width: 52px;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.touch-action-button[data-touch-action="bridge"] {
+  min-width: 60px;
+}
+
 .sound-toggle {
   padding: 5px 8px;
   border: 1px solid rgba(204, 177, 255, 0.34);
@@ -781,6 +823,23 @@ canvas:focus-visible {
   margin-left: 6px;
   color: #837198;
   font-size: 9px;
+}
+
+@media (max-width: 760px), (any-pointer: coarse) {
+  .game-footer {
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+
+  .game-footer > .footer-orb,
+  .game-footer > p,
+  .game-footer > .footer-decoration {
+    display: none;
+  }
+
+  .touch-controls {
+    display: flex;
+  }
 }
 
 @media (max-width: 600px) {
@@ -864,7 +923,6 @@ canvas:focus-visible {
     margin-top: 13px;
     font-size: 9px;
     gap: 7px;
-    flex-wrap: wrap;
   }
 
   .start-card {
@@ -902,6 +960,37 @@ canvas:focus-visible {
   .sound-toggle {
     padding: 4px 6px;
     font-size: 8px;
+  }
+}
+
+@media (max-height: 620px) {
+  body {
+    place-items: start center;
+    padding: 8px 12px;
+  }
+
+  .game-header .eyebrow {
+    display: none;
+  }
+
+  .game-header h1 {
+    font-size: clamp(18px, 3vw, 26px);
+  }
+
+  .game-shell {
+    width: min(100%, 1080px, calc(177.78svh - 340px));
+  }
+
+  .game-header {
+    margin-bottom: 8px;
+  }
+
+  .hud {
+    margin-bottom: 6px;
+  }
+
+  .game-footer {
+    margin-top: 8px;
   }
 }
 
