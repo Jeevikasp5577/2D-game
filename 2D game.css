@@ -482,4 +482,9 @@ canvas {
     animation: none;
     transition: none;
   }
+
+  .energy-card.is-consuming {
+    border-color: rgba(255, 226, 151, 0.95);
+    box-shadow: 0 0 16px rgba(255, 197, 107, 0.4);
+  }
 }

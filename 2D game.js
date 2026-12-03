@@ -48,6 +48,7 @@ const soundEffects = {
 let spellEnergy = 100;
 let health = maxHealth;
 let messageTimeoutId = null;
+let energyEffectTimeoutId = null;
 let respawnTimeRemaining = 0;
 let fallHandled = false;
 let gameOver = false;
@@ -112,9 +113,16 @@ function updateEnergyHud() {
 }
 
 function triggerEnergyConsumptionEffect() {
+  if (energyEffectTimeoutId !== null) {
+    window.clearTimeout(energyEffectTimeoutId);
+  }
   energyCard.classList.remove("is-consuming");
   window.requestAnimationFrame(function () {
     energyCard.classList.add("is-consuming");
+    energyEffectTimeoutId = window.setTimeout(function () {
+      energyCard.classList.remove("is-consuming");
+      energyEffectTimeoutId = null;
+    }, 560);
   });
 }
 
@@ -1523,6 +1531,10 @@ document.addEventListener("visibilitychange", function () {
 soundToggle.addEventListener("click", function () {
   soundEnabled = !soundEnabled;
   updateSoundToggle();
+
+  if (soundEnabled) {
+    getAudioContext();
+  }
 
   if (audioContext && audioMasterGain) {
     const now = audioContext.currentTime;
