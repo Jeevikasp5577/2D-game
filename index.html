@@ -49,6 +49,28 @@
     </div>
   </section>
 
+  <section id="result-overlay" class="result-overlay" role="dialog" aria-modal="true" aria-labelledby="result-title" aria-describedby="result-description" aria-hidden="true" inert>
+    <div id="result-card" class="result-card" data-outcome="game-over">
+      <p class="start-eyebrow">The Starfall Isles</p>
+      <h2 id="result-title">GAME OVER</h2>
+      <p id="result-description" class="result-description">Your journey ends here.</p>
+      <div class="result-scores">
+        <div>
+          <span>FINAL SCORE</span>
+          <strong id="result-score">0000</strong>
+        </div>
+        <div>
+          <span>BEST SCORE</span>
+          <strong id="result-best-score">0000</strong>
+        </div>
+      </div>
+      <div class="result-actions">
+        <button id="result-restart" class="start-button" type="button">PLAY AGAIN</button>
+        <button id="main-menu" class="restart-button" type="button">MAIN MENU</button>
+      </div>
+    </div>
+  </section>
+
   <main class="game-shell" inert>
     <header class="game-header">
       <div class="title-group">

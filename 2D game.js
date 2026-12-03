@@ -18,6 +18,14 @@ const startButton = document.getElementById("start-game");
 const pauseOverlay = document.getElementById("pause-overlay");
 const resumeButton = document.getElementById("resume-game");
 const restartButton = document.getElementById("restart-game");
+const resultOverlay = document.getElementById("result-overlay");
+const resultCard = document.getElementById("result-card");
+const resultTitle = document.getElementById("result-title");
+const resultDescription = document.getElementById("result-description");
+const resultScoreValue = document.getElementById("result-score");
+const resultBestScoreValue = document.getElementById("result-best-score");
+const resultRestartButton = document.getElementById("result-restart");
+const mainMenuButton = document.getElementById("main-menu");
 
 const sceneWidth = 1000;
 const sceneHeight = 562.5;
@@ -57,6 +65,7 @@ let energyEffectTimeoutId = null;
 let respawnTimeRemaining = 0;
 let fallHandled = false;
 let gameOver = false;
+let gameWon = false;
 let score = 0;
 let bestScore = 0;
 let bridgesCreated = 0;
@@ -164,7 +173,9 @@ function updateBridgeHud() {
 
 function updateGameStateHud() {
   let nextState = "playing";
-  if (gameOver) {
+  if (gameWon) {
+    nextState = "victory";
+  } else if (gameOver) {
     nextState = "game-over";
   } else if (!gameStarted) {
     nextState = "ready";
@@ -348,6 +359,7 @@ function restartGame() {
   respawnTimeRemaining = 0;
   fallHandled = false;
   gameOver = false;
+  gameWon = false;
   gameStarted = true;
   gameTime = 0;
   previousTimestamp = 0;
@@ -360,6 +372,9 @@ function restartGame() {
   pauseOverlay.classList.remove("is-visible");
   pauseOverlay.setAttribute("aria-hidden", "true");
   pauseOverlay.setAttribute("inert", "");
+  resultOverlay.classList.remove("is-visible");
+  resultOverlay.setAttribute("aria-hidden", "true");
+  resultOverlay.setAttribute("inert", "");
   document.querySelector(".game-shell").removeAttribute("inert");
   updateEnergyHud();
   updateHealthHud();
@@ -399,7 +414,7 @@ function saveBestScore() {
 }
 
 function awardReachedIsland() {
-  if (!player.grounded) {
+  if (!player.grounded || gameOver) {
     return;
   }
 
@@ -419,10 +434,9 @@ function awardReachedIsland() {
 
   visitedIslands.add(reachedIsland);
   score += pointsPerIsland;
-  if (reachedIsland === finalIsland) {
+  const reachedFinalIsland = reachedIsland === finalIsland;
+  if (reachedFinalIsland) {
     score += finalIslandBonus;
-    playSoundEffect("win");
-    showGameMessage("The final isle is yours!");
   }
 
   if (score > bestScore) {
@@ -430,6 +444,52 @@ function awardReachedIsland() {
     saveBestScore();
   }
   updateScoreHud();
+
+  if (reachedFinalIsland) {
+    finishGame("victory");
+  }
+}
+
+function finishGame(outcome) {
+  if (gameOver) {
+    return;
+  }
+
+  gameOver = true;
+  gameWon = outcome === "victory";
+  gamePaused = true;
+  pauseMenuOpen = false;
+  pressedKeys.clear();
+
+  if (animationFrameId !== null) {
+    window.cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  if (messageTimeoutId !== null) {
+    window.clearTimeout(messageTimeoutId);
+    messageTimeoutId = null;
+  }
+
+  gameMessage.classList.remove("is-visible", "is-game-over");
+  gameMessage.textContent = "";
+  pauseOverlay.classList.remove("is-visible");
+  pauseOverlay.setAttribute("aria-hidden", "true");
+  pauseOverlay.setAttribute("inert", "");
+  document.querySelector(".game-shell").setAttribute("inert", "");
+
+  resultCard.dataset.outcome = gameWon ? "victory" : "game-over";
+  resultTitle.textContent = gameWon ? "VICTORY!" : "GAME OVER";
+  resultDescription.textContent = gameWon
+    ? "You reached the final island and brought light to the Starfall Isles."
+    : "Your journey ends here. The Starfall Isles await another attempt.";
+  resultScoreValue.textContent = formatScore(score);
+  resultBestScoreValue.textContent = formatScore(bestScore);
+  resultOverlay.classList.add("is-visible");
+  resultOverlay.setAttribute("aria-hidden", "false");
+  resultOverlay.removeAttribute("inert");
+  updateGameStateHud();
+  playSoundEffect(gameWon ? "win" : "lose");
+  resultRestartButton.focus();
 }
 
 function handlePlayerFall() {
@@ -443,15 +503,7 @@ function handlePlayerFall() {
   pressedKeys.clear();
 
   if (health === 0) {
-    gameOver = true;
-    updateGameStateHud();
-    playSoundEffect("lose");
-    if (messageTimeoutId !== null) {
-      window.clearTimeout(messageTimeoutId);
-      messageTimeoutId = null;
-    }
-    gameMessage.textContent = "GAME OVER";
-    gameMessage.classList.add("is-game-over", "is-visible");
+    finishGame("game-over");
     return;
   }
 
@@ -1663,6 +1715,10 @@ soundToggle.addEventListener("click", function () {
 startButton.addEventListener("click", startGame);
 resumeButton.addEventListener("click", resumeGame);
 restartButton.addEventListener("click", restartGame);
+resultRestartButton.addEventListener("click", restartGame);
+mainMenuButton.addEventListener("click", function () {
+  window.location.reload();
+});
 
 window.addEventListener("resize", resizeCanvas);
 updateEnergyHud();
